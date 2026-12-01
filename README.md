@@ -4,6 +4,53 @@ A self-hosted AI assistant for personal planning and knowledge management. Runs 
 
 ---
 
+## Problem (locked 2026-12-01)
+
+> **A "work butler" for procrastinators.** Procrastinators often find out they will miss a deadline only when it is too late. For example, someone studies too little for an exam and fails it. The butler tracks **real progress against the deadline**, in both hours and units such as chapters. It **nudges at the right moment** and **re-plans** when you fall behind.
+
+**Why not Google Calendar or a one-shot AI plan?** Calendar does not know how much you have *actually* done. A chat assistant gives you a plan once and then stays silent. The butler is **stateful** (it remembers progress), **proactive** (it messages first) and **deadline-aware** (it warns you early).
+
+**Who it is for**
+- People who procrastinate, juggle many goals, or work against deadlines: students preparing for exams, busy people.
+- v1 users: the owner plus people the owner approves. Sign-up needs admin approval (*planned*).
+- Recruiters use a limited demo account. It has a daily question quota and is reset nightly.
+
+**Data.** Everything comes from the user:
+- Goals: title, deadline, total units.
+- Tasks: estimated minutes, start time.
+- Progress logs: minutes spent, units done, reason for delay, number of extensions.
+
+Phase 1 uses no external dataset. Evaluation runs on about 50 simulated scenarios, some on track and some slipping.
+
+**When it nudges**
+- **Near the end of a task:** for a 40-minute task, at minute 30 it asks "10 min left, done?". If not, it offers an extension and shifts later tasks. If you are on track, it stays silent.
+- **When you start your computer** (Windows/Linux): today's tasks and deadline status.
+- **When your pace is too slow to make the deadline:** an early warning with options.
+
+**5 example interactions**
+1. "Probability exam on 20/12, 8 chapters. Make me a study plan."
+2. *(The task "Review chapter 3" is planned for 40 min. At minute 30:)* "10 min left, done?" → "not yet" → "Extend by 15 min? *Read paper* will move 15 min later."
+3. *(When you start your computer)* "3 tasks today. Exam in 6 days. You are 1 chapter behind (need 1/day, doing 0.5)."
+4. "Am I on track or behind?" → answered in hours and chapters.
+5. "How many times did I extend this week, which tasks were late, and why?"
+
+**Success metrics**
+- Percentage of slipping goals that get a warning at least N days before the deadline.
+- Percentage of tasks finished within their estimate, including extensions.
+- Number of extensions per week.
+
+**Roadmap**
+| Phase | Focus |
+|---|---|
+| 1a | Core: goals with deadlines → tasks with durations → end-of-task nudge and extension → pace tracking and early warning (server, Telegram, web) |
+| 1b | Face: a small always-on-top desktop bot (Windows/Linux) for the startup summary, timer nudges and quick questions. It calls the same API. |
+| 2 | Schedule backwards from a deadline when a priority task needs more time |
+| 3 / v2 | Web search and external AI APIs through the desktop bot, multiple goals, Google Calendar sync, a content/channel idea-review assistant |
+
+The detailed plan is in `../PLAN-2026-11-10.md`, sections B and E. Deployment (B1–B5) comes before the agent work (E).
+
+---
+
 ## Features
 
 - **Planning coach** — guided sessions for monthly, weekly, daily, and evening review
