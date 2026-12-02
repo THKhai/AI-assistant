@@ -95,6 +95,16 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 
+async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
+    """Log any exception from a handler or from polling (e.g. network down), with traceback."""
+    log.error("bot error (handler or polling)", exc_info=ctx.error)
+    if isinstance(update, Update) and update.effective_message:
+        try:
+            await update.effective_message.reply_text("Sorry, something went wrong. Please try again.")
+        except Exception:  # replying can fail too (e.g. network down); never raise from here
+            log.warning("could not send error reply", exc_info=True)
+
+
 def build_app():
     app = ApplicationBuilder().token(config.TELEGRAM_BOT_TOKEN).build()
     app.add_handler(CommandHandler("daily", cmd_daily))
@@ -106,4 +116,5 @@ def build_app():
     app.add_handler(CommandHandler("ask", cmd_ask))
     app.add_handler(CommandHandler("ingest", cmd_ingest))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
+    app.add_error_handler(on_error)
     return app
