@@ -2,6 +2,7 @@
 
 > **For Claude:** Read `PROJECT.md` for full tech stack, architecture, DB schema, and API reference.
 > Read `RULES.md` for conventions and constraints to follow when editing this project.
+> **Before any task, read `claude/MINDSET.md`** — owner's knowledge map, principles, and the 🟢🟡🔴 traffic-light rule (what to build alone, what needs a lesson in `claude/LEARNING.md`, what must stop as a question in `claude/QUESTIONS.md`). Unattended runs: feature branch only, never push/deploy, end with `claude/sessions/YYYY-MM-DD.md`.
 
 Personal AI assistant running as a Telegram bot + web UI. Acts as a planning coach: monthly → weekly → daily → evening check-in. Built to be extended with new modules (journaling, learning, etc.).
 
