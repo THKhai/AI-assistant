@@ -1,0 +1,20 @@
+# Local development overlay. Never used on the server.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# - publishes the web UI on 127.0.0.1:8000 only (not the LAN)
+# - ENVIRONMENT=dev: no Secure cookie / HSTS over plain http
+# - .env.dev overrides TELEGRAM_BOT_TOKEN with a separate dev bot,
+#   so local polling does not conflict with the bot on the server
+
+services:
+  ai-web:
+    env_file: [.env, .env.dev]
+    environment:
+      - ENVIRONMENT=dev
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  bot:
+    env_file: [.env, .env.dev]
+    environment:
+      - ENVIRONMENT=dev

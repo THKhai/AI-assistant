@@ -7,6 +7,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
+# CPU-only torch first: neither the dev PC nor the home server has CUDA.
+# Without this, sentence-transformers pulls the CUDA build (+ nvidia libs, several GB).
+RUN pip install --no-cache-dir torch==2.12.1 --index-url https://download.pytorch.org/whl/cpu
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

@@ -1,4 +1,5 @@
 .env
+.env.dev
 data/chroma_db/
 data/sqlite/
 data/raw/
@@ -17,4 +18,3 @@ cloudflared/credentials/
 RULES.md
 PROJECT.md
 CLAUDE.md
-.gitignore
