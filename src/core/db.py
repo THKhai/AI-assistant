@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Generator
 
 from sqlalchemy import event
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 
 from src.core import config
 from src.core.models import (
@@ -58,8 +58,10 @@ def init_db():
     from src.core.logger import get_logger
     from src.core import services  # local import — avoids circular at module load time
 
+    # Migrations are the only schema source (E0.2, owner decision 2026-12-03).
+    # No SQLModel.metadata.create_all(): it would silently create a table that a
+    # missing migration forgot, and it never ALTERs existing tables anyway.
     run()
-    SQLModel.metadata.create_all(get_engine())
     services.tokens.cleanup_revoked()
     services.tokens.cleanup_refresh()
 

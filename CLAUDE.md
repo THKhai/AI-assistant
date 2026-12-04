@@ -12,6 +12,8 @@ Personal AI assistant running as a Telegram bot + web UI. Acts as a planning coa
 python311 main.py bot        # start Telegram bot (polling mode)
 python311 main.py ingest     # index all JSON files in data/raw/
 python311 main.py ask "..."  # one-shot RAG query (CLI)
+python311 main.py migrate    # apply pending data/migrations/*.sql
+python311 -m pytest          # unit + API tests on a temp SQLite DB (pip install -r requirements-dev.txt)
 ```
 
 **Always use `python311`**, not `python`. Two Python installs exist via Scoop; packages are in `python311`.
@@ -34,7 +36,7 @@ src/core/        — shared infrastructure, never import modules from here
   config.py      — all env vars and constants
   logger.py      — get_logger(name) → writes to data/logs/app.log + console
   db.py          — engine, session, _to_dict, init_db ONLY (stripped to ~60 lines)
-  models.py      — SQLModel table definitions (8 tables)
+  models.py      — SQLModel table definitions (11 tables; must mirror data/migrations, see RULES.md)
   auth.py        — JWT, bcrypt, TOTP, FastAPI Depends factories
   migrate.py     — raw sqlite3 migration runner
   llm.py         — DeepSeek client singleton via OpenAILike
@@ -49,6 +51,9 @@ src/core/        — shared infrastructure, never import modules from here
     token_service.py     — TokenService (revocation + refresh) + TotpService
     plan_service.py      — PlanService + ConversationService
     knowledge_service.py — KnowledgeService
+    goal_service.py      — GoalService (goals, goal_tasks, progress_logs) + compute_pace
+
+src/tools/       — pure tools with pydantic in/out (goal_tools.py); called by web API, later agent + MCP
 
 src/bot/         — Telegram interface
   handler.py     — async command/message handlers
@@ -60,6 +65,7 @@ src/modules/     — one file per use case
 
 src/web/
   app.py         — FastAPI app: routes use Depends(get_*_service) for DI
+  goals_api.py   — /api/goals, /api/tasks (E0.2), scoped by the caller's user_id
   static/
     index.html   — single-page UI (vanilla JS, dark theme)
 

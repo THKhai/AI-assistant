@@ -1,5 +1,5 @@
 from __future__ import annotations
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 from sqlmodel import Field, SQLModel
 
@@ -104,3 +104,50 @@ class TotpSecret(SQLModel, table=True):
     enabled: int = Field(default=0)
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+
+
+# ── E0.2 butler core (migration 008) ──
+
+class Goal(SQLModel, table=True):
+    __tablename__ = "goals"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    title: str
+    deadline: date  # inclusive
+    total_units: int = Field(default=1)
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)
+
+
+class GoalTask(SQLModel, table=True):
+    __tablename__ = "goal_tasks"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    goal_id: Optional[int] = Field(default=None, foreign_key="goals.id")
+    title: str
+    est_minutes: int
+    start_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
+    status: str = Field(default="pending")  # pending | running | done
+    extended_minutes: int = Field(default=0)
+    extend_count: int = Field(default=0)
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)
+
+
+class ProgressLog(SQLModel, table=True):
+    __tablename__ = "progress_logs"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    task_id: int = Field(foreign_key="goal_tasks.id")
+    minutes: int = Field(default=0)
+    units_done: int = Field(default=0)
+    note: Optional[str] = None
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)

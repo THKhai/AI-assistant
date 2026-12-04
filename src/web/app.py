@@ -34,6 +34,11 @@ log = get_logger("web")
 
 app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)
 
+# E0.2 butler core: goals / tasks / progress / pace
+from src.web.goals_api import register_error_handlers, router as goals_router  # noqa: E402
+app.include_router(goals_router)
+register_error_handlers(app)
+
 STATIC_DIR = Path(__file__).parent / "static"
 
 _sessions: TTLCache = TTLCache(maxsize=256, ttl=7200)  # 2h — evicts abandoned browser sessions

@@ -1,3 +1,4 @@
+from .goal_service import GoalService, InvalidStateError, NotFoundError
 from .knowledge_service import KnowledgeService
 from .plan_service import ConversationService, PlanService
 from .token_service import TotpService, TokenService
@@ -11,6 +12,7 @@ totp = TotpService()
 plans = PlanService()
 conversations = ConversationService()
 knowledge = KnowledgeService()
+goals = GoalService()
 
 
 # ── FastAPI Depends factories ──
@@ -33,3 +35,7 @@ def get_conversation_service() -> ConversationService:
 
 def get_knowledge_service() -> KnowledgeService:
     return knowledge
+
+
+def get_goal_service() -> GoalService:
+    return goals
