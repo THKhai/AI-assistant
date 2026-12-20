@@ -11,7 +11,7 @@ from src.core.models import User
 _cache: TTLCache = TTLCache(maxsize=128, ttl=300)
 _lock = Lock()
 
-_SAFE_FIELDS = {"id", "username", "role", "deleted", "created_at"}
+_SAFE_FIELDS = {"id", "username", "role", "status", "deleted", "created_at"}
 
 
 class UserService:
@@ -32,13 +32,14 @@ class UserService:
             _cache[username] = result
         return result
 
-    def create(self, username: str, password_hash: str, role: str = "member") -> int:
+    def create(self, username: str, password_hash: str, role: str = "member", status: str = "approved") -> int:
         with Session(get_engine()) as s:
-            row = User(username=username, password_hash=password_hash, role=role)
+            row = User(username=username, password_hash=password_hash, role=role, status=status)
             s.add(row)
             s.commit()
             s.refresh(row)
-            return row.id
+        self._invalidate(username)  # a get() before create may have cached None
+        return row.id
 
     def list_all(self) -> list[dict]:
         with Session(get_engine()) as s:
@@ -50,6 +51,16 @@ class UserService:
             row = s.exec(select(User).where(User.username == username)).first()
             if row:
                 row.role = role
+                row.updated_at = datetime.utcnow()
+                s.add(row)
+                s.commit()
+        self._invalidate(username)
+
+    def set_status(self, username: str, status: str):
+        with Session(get_engine()) as s:
+            row = s.exec(select(User).where(User.username == username)).first()
+            if row:
+                row.status = status
                 row.updated_at = datetime.utcnow()
                 s.add(row)
                 s.commit()
@@ -87,7 +98,8 @@ class UserService:
 
     def is_active(self, username: str) -> bool:
         row = self.get(username)
-        return row is not None and row["deleted"] == 0
+        # pending/rejected sign-ups count as inactive: no login, every token check fails
+        return row is not None and row["deleted"] == 0 and row.get("status", "approved") == "approved"
 
     def is_locked(self, username: str) -> bool:
         user = self.get(username)

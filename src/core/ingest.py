@@ -17,7 +17,7 @@ def _doc_id(filepath: str) -> str:
     return hashlib.md5(filepath.encode()).hexdigest()
 
 
-def ingest_file(filepath: str, module: str = "general") -> bool:
+def ingest_file(filepath: str, module: str = "general", collection: str | None = None) -> bool:
     doc_id = _doc_id(filepath)
     if services.knowledge.is_indexed(doc_id):
         log.debug(f"skipped {Path(filepath).name} (already indexed)")
@@ -47,7 +47,7 @@ def ingest_file(filepath: str, module: str = "general") -> bool:
     splitter = SentenceSplitter(chunk_size=config.CHUNK_SIZE, chunk_overlap=config.CHUNK_OVERLAP)
     nodes = splitter.get_nodes_from_documents([document])
 
-    vector_store = get_vector_store()
+    vector_store = get_vector_store(collection)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
     VectorStoreIndex(nodes, storage_context=storage_context, embed_model=get_embedder())
 
@@ -56,14 +56,14 @@ def ingest_file(filepath: str, module: str = "general") -> bool:
     return True
 
 
-def ingest_directory(directory: str = None, module: str = "general") -> dict:
+def ingest_directory(directory: str = None, module: str = "general", collection: str | None = None) -> dict:
     directory = directory or config.RAW_DATA_PATH
     results = {"indexed": 0, "skipped": 0, "errors": []}
     log.info(f"ingest_directory: scanning {directory}")
 
     for filepath in Path(directory).rglob("*.json"):
         try:
-            if ingest_file(str(filepath), module):
+            if ingest_file(str(filepath), module, collection):
                 results["indexed"] += 1
             else:
                 results["skipped"] += 1

@@ -126,6 +126,18 @@ def main():
         print("SKIP  member 403 check (SMOKE_MEMBER_USER not set)")
 
     # 6. a forged token is rejected
+    # B4 demo: one click -> own demo account, owner-only areas closed
+    s, h, _ = request(base, "POST", "/login/demo")
+    demo = parse_set_cookies(h)
+    check("POST /login/demo -> 303 / with ai_token", s == 303 and "ai_token" in demo, f"status={s}")
+    if "ai_token" in demo:
+        demo = {"ai_token": demo["ai_token"][0]}
+        s, _, body = request(base, "GET", "/api/me", cookies=demo)
+        check("GET /api/me as demo -> role=demo", s == 200 and '"demo"' in body, f"status={s}")
+        for method, path in (("GET", "/api/status"), ("POST", "/api/gendb"), ("GET", "/api/admin/users")):
+            s, _, _ = request(base, method, path, cookies=demo)
+            check(f"{method} {path} as demo -> 403", s == 403, f"status={s}")
+
     s, _, _ = request(base, "GET", "/api/me", cookies={"ai_token": "forged.token.value"})
     check("GET /api/me with forged token -> 401", s == 401, f"status={s}")
 

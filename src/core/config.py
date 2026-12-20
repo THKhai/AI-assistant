@@ -38,6 +38,17 @@ JWT_EXPIRY_HOURS = int(os.getenv("JWT_EXPIRY_HOURS", "24"))
 LOGIN_MAX_ATTEMPTS = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
 LOGIN_LOCKOUT_MINUTES = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
 
+# B4 demo mode + sign-up
+DEMO_ENABLED = os.getenv("DEMO_ENABLED", "1") == "1"
+DEMO_DAILY_QUESTIONS = int(os.getenv("DEMO_DAILY_QUESTIONS", "20"))   # LLM calls per demo account per day
+DEMO_GLOBAL_DAILY = int(os.getenv("DEMO_GLOBAL_DAILY", "200"))        # LLM calls for all demo accounts per day
+DEMO_MAX_TOKENS = int(os.getenv("DEMO_MAX_TOKENS", "512"))            # answer length cap for demo
+DEMO_RESET_HOUR = int(os.getenv("DEMO_RESET_HOUR", "4"))              # local hour: wipe demo accounts + data
+DEMO_COLLECTION = "demo_kb"                                           # RAG for non-owners; never personal_kb
+DEMO_DOCS_PATH = str(BASE_DIR / "data" / "demo")
+DEMO_PER_IP_HOURLY = int(os.getenv("DEMO_PER_IP_HOURLY", "5"))        # new demo accounts per IP per hour
+SIGNUP_PER_IP_HOURLY = int(os.getenv("SIGNUP_PER_IP_HOURLY", "3"))
+
 REFRESH_TOKEN_EXPIRY_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRY_DAYS", "30"))
 TOTP_ISSUER = os.getenv("TOTP_ISSUER", "AI Assistant")
 

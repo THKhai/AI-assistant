@@ -50,6 +50,18 @@ def run_ingest():
             print(f"  {e}")
 
 
+def run_ingest_demo():
+    from src.core import config
+    from src.core.ingest import ingest_directory
+    results = ingest_directory(config.DEMO_DOCS_PATH, module="demo", collection=config.DEMO_COLLECTION)
+    print(f"Demo docs indexed: {results['indexed']}  Skipped: {results['skipped']}  Errors: {len(results['errors'])}")
+
+
+def run_demo_reset():
+    from src.core import services
+    print(f"Demo accounts removed: {services.demo.reset()}")
+
+
 def run_ask(question: str):
     from src.core.query import ask
     result = ask(question)
@@ -77,7 +89,10 @@ if __name__ == "__main__":
 
     if cmd == "migrate":
         run_migrate()
-    elif cmd in ("bot", "web", "both", "ingest", "ask"):
+    elif cmd == "demo-reset":
+        init_db()
+        run_demo_reset()
+    elif cmd in ("bot", "web", "both", "ingest", "ingest-demo", "ask"):
         _validate_config()
         init_db()
         if cmd == "bot":
@@ -88,6 +103,8 @@ if __name__ == "__main__":
             run_both()
         elif cmd == "ingest":
             run_ingest()
+        elif cmd == "ingest-demo":
+            run_ingest_demo()
         elif cmd == "ask" and len(sys.argv) > 2:
             run_ask(" ".join(sys.argv[2:]))
     else:
@@ -98,3 +115,5 @@ if __name__ == "__main__":
         print("  python main.py ingest       — index all JSON files in data/raw/")
         print('  python main.py ask "..."    — ask a question (CLI mode)')
         print("  python main.py migrate      — apply pending DB migrations")
+        print("  python main.py ingest-demo  — index data/demo/ into the demo collection (RAG for non-owners)")
+        print("  python main.py demo-reset   — delete all demo accounts and their data now")

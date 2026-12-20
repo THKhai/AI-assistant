@@ -1,3 +1,4 @@
+from .demo_service import DemoService, QuotaExceeded
 from .goal_service import GoalService, InvalidStateError, NotFoundError
 from .knowledge_service import KnowledgeService
 from .plan_service import ConversationService, PlanService
@@ -13,6 +14,7 @@ plans = PlanService()
 conversations = ConversationService()
 knowledge = KnowledgeService()
 goals = GoalService()
+demo = DemoService(users, goals)
 
 
 # ── FastAPI Depends factories ──

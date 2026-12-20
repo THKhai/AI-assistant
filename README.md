@@ -108,7 +108,7 @@ python311 -c "import secrets; print(secrets.token_hex(32))"
 python311 scripts/create_user.py --username khai --password yourpassword --role admin
 ```
 
-There is no self-registration. All accounts are created this way.
+Other people can request an account at `/signup`. The request stays `pending` (no login) until the owner approves it in **Admin > Users**; the owner also gets a Telegram message. Recruiters can click **Try demo** on the login page: a throwaway account with sample data, a daily question limit, wiped every night at `DEMO_RESET_HOUR` (default 04:00). Run `python311 main.py ingest-demo` once so the demo has sample notes to search.
 
 **4. Apply database migrations**
 

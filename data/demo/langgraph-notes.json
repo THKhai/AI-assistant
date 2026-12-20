@@ -1,0 +1,7 @@
+{
+  "title": "Sample note: LangGraph basics",
+  "tags": ["demo", "ai", "langgraph"],
+  "source": "demo",
+  "date": "2026-12-01",
+  "content": "LangGraph builds an agent as a graph. Each node is a function that reads and updates a shared state. Edges decide which node runs next; a conditional edge picks the next node from the state, for example 'call a tool' or 'answer now'. A checkpointer saves the state after every step, so a conversation can pause and resume, even after a restart. Human-in-the-loop uses interrupt(): the graph stops before a risky tool call, the user approves or edits it, and the graph continues from the same point. recursion_limit caps how many steps one turn may take, which protects against loops and runaway cost."
+}

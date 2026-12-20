@@ -144,6 +144,8 @@ select.text-field { padding: 6px 10px; width: auto; font-size: 13px; cursor: poi
   color: var(--red-400); font-size: 13px; margin-bottom: 16px; padding: 10px 12px;
   border-radius: var(--radius); background: rgb(248 113 113 / .1);
 }
+.auth-card .demo-form { margin-top: 10px; }
+.auth-card .demo-form .btn { width: 100%; justify-content: center; }
 .auth-card .hint { color: var(--faint); font-size: 13px; text-align: center; margin-top: 22px; }
 .auth-card .hint a { color: var(--muted); text-decoration: none; }
 .auth-card .hint a:hover { color: var(--text); }

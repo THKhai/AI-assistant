@@ -1,0 +1,7 @@
+{
+  "title": "Sample note: weekly study plan",
+  "tags": ["demo", "planning"],
+  "source": "demo",
+  "date": "2026-12-01",
+  "content": "Goal: finish the LangGraph course (20 lessons) in two weeks, and read Designing Data-Intensive Applications (12 chapters) before the deadline. Plan: two lessons per weekday in the evening, 45 minutes each, and one or two chapters on weekends. If a goal falls behind, either add 30 minutes per day or move the deadline by a few days; do not drop sleep. Each evening, log progress and check the pace: units done versus where a straight line from start to deadline says you should be."
+}

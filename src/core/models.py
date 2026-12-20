@@ -67,7 +67,8 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(unique=True)
     password_hash: str
-    role: str = Field(default="member")
+    role: str = Field(default="member")       # admin | member | demo
+    status: str = Field(default="approved")   # approved | pending | rejected (migration 010)
     failed_login_count: int = Field(default=0)
     locked_until: Optional[datetime] = None
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
@@ -149,6 +150,19 @@ class ProgressLog(SQLModel, table=True):
     minutes: int = Field(default=0)
     units_done: int = Field(default=0)
     note: Optional[str] = None
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)
+
+
+class LlmUsage(SQLModel, table=True):
+    """B4 demo quota: LLM calls per (user, day). Migration 010."""
+    __tablename__ = "llm_usage"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    day: date
+    count: int = Field(default=0)
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     deleted: int = Field(default=0)

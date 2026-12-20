@@ -1,15 +1,18 @@
+import asyncio
+import re
 import uuid
+from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 
 from cachetools import TTLCache
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Form
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Form
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from src.core import config
+from src.core import config, services
 from src.core.auth import (
     require_auth, require_api_auth, require_api_user, require_api_role,
     verify_password, hash_password,
@@ -25,7 +28,7 @@ from src.core.auth import (
 from src.core.llm import get_llm
 from src.core.logger import get_logger
 from src.core.services import (
-    UserService, TokenService, ConversationService,
+    UserService, TokenService, ConversationService, QuotaExceeded,
     get_user_service, get_token_service, get_conversation_service,
 )
 from src.modules.planner import PlannerSession, get_week_status
@@ -65,6 +68,70 @@ def _client_ip(request: Request) -> str:
     return request.headers.get("CF-Connecting-IP") or (request.client.host if request.client else "unknown")
 
 
+# ── B4: who may do what ──
+# admin = owner: legacy planner, personal knowledge base, no quota.
+# member = approved sign-up, demo = "Try demo" account: goals/tasks (scoped by user_id),
+#   free chat (history namespaced by user id), RAG over the sample demo collection only.
+# demo also: daily LLM quota, short answers, no password/TOTP changes.
+
+require_owner = require_api_role("admin")
+
+
+def _caller(user: dict = Depends(require_api_user)) -> dict:
+    row = services.users.get(user["username"])
+    if not row:
+        raise HTTPException(status_code=401, detail="unauthorized")
+    return row
+
+
+def _no_demo(user: dict = Depends(require_api_user)) -> dict:
+    if user["role"] == "demo":
+        raise HTTPException(status_code=403, detail="Not available in the demo.")
+    return user
+
+
+def _charge_llm(caller: dict) -> int | None:
+    """Count one LLM call for demo accounts (429 when over quota). Returns the answer-length cap."""
+    if caller["role"] != "demo":
+        return None
+    try:
+        services.demo.charge(caller["id"])
+    except QuotaExceeded as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    return config.DEMO_MAX_TOKENS
+
+
+# shortcut: per-IP counters live in RAM (reset on restart, one process only); move to SQLite if the web runs >1 worker
+_ip_hits: TTLCache = TTLCache(maxsize=4096, ttl=3600)
+
+
+def _over_ip_limit(kind: str, ip: str, limit: int) -> bool:
+    key = (kind, ip)
+    _ip_hits[key] = _ip_hits.get(key, 0) + 1
+    return _ip_hits[key] > limit
+
+
+def _notify_owner(text: str) -> None:
+    """Best effort Telegram message to the owner. Never logs the URL (it contains the bot token)."""
+    if not (config.TELEGRAM_BOT_TOKEN and config.ALLOWED_USER_ID):
+        return
+    import httpx
+    try:
+        httpx.post(f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage",
+                   json={"chat_id": config.ALLOWED_USER_ID, "text": text}, timeout=10)
+    except Exception as e:
+        log.warning(f"owner notify failed: {type(e).__name__}")
+
+
+@app.exception_handler(HTTPException)
+async def _http_error(request: Request, exc: HTTPException):
+    # 429 also carries message/error so the chat UI shows it like any other reply
+    if exc.status_code == 429:
+        return JSONResponse({"detail": exc.detail, "message": exc.detail, "error": True}, status_code=429)
+    from fastapi.exception_handlers import http_exception_handler
+    return await http_exception_handler(request, exc)
+
+
 # ── Health ──
 
 @app.get("/health")
@@ -101,6 +168,11 @@ def login(
         log.warning(f"login failed for '{username}' from {ip}")
         return RedirectResponse(f"/login?error={_FAIL}", status_code=303)
 
+    if user.get("status", "approved") != "approved":
+        log.info(f"login refused ({user.get('status')}): '{username}' from {ip}")
+        msg = "Your account is waiting for approval." if user.get("status") == "pending" else "Your sign-up was not approved."
+        return RedirectResponse(f"/login?error={msg}", status_code=303)
+
     if is_totp_enabled(username):
         temp = issue_totp_temp_token(username)
         response = RedirectResponse("/login/totp", status_code=303)
@@ -113,6 +185,59 @@ def login(
     set_refresh_cookie(response, issue_refresh_token(username))
     log.info(f"login ok: '{username}' from {ip}")
     return response
+
+
+@app.post("/login/demo")
+def login_demo(request: Request):
+    ip = _client_ip(request)
+    if not config.DEMO_ENABLED:
+        return RedirectResponse("/login?error=The demo is turned off.", status_code=303)
+    if _over_ip_limit("demo", ip, config.DEMO_PER_IP_HOURLY):
+        log.warning(f"demo login rate-limited from {ip}")
+        return RedirectResponse("/login?error=Too many demo sessions. Try again in an hour.", status_code=303)
+    username = services.demo.create_account()
+    response = RedirectResponse("/", status_code=303)
+    set_auth_cookie(response, issue_token(username))  # no refresh token: demo lives one JWT at most
+    log.info(f"demo login: '{username}' from {ip}")
+    return response
+
+
+_USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,32}$")
+_SIGNUP_DONE = "Thanks! Your request was sent. You can sign in once the owner approves it."
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_page(error: str = "", ok: str = ""):
+    note = (f'<p class="error">{escape(error)}</p>' if error else "") + \
+           (f'<p class="alert success">{escape(_SIGNUP_DONE)}</p>' if ok else "")
+    return HTMLResponse(_signup_html(note))
+
+
+@app.post("/signup")
+def signup(
+    request: Request,
+    background: BackgroundTasks,
+    username: str = Form(...),
+    password: str = Form(...),
+    users: UserService = Depends(get_user_service),
+):
+    ip = _client_ip(request)
+    username = username.strip().lower()
+    if not _USERNAME_RE.match(username) or username.startswith("demo"):
+        return RedirectResponse("/signup?error=Username: 3-32 chars, a-z 0-9 _ . (not starting with demo)", status_code=303)
+    if len(password) < 8:
+        return RedirectResponse("/signup?error=Password must be at least 8 characters.", status_code=303)
+    if _over_ip_limit("signup", ip, config.SIGNUP_PER_IP_HOURLY):
+        log.warning(f"signup rate-limited from {ip}")
+        return RedirectResponse("/signup?error=Too many sign-ups. Try again in an hour.", status_code=303)
+    if users.get(username) is None:
+        users.create(username, hash_password(password), role="member", status="pending")
+        log.info(f"signup pending: '{username}' from {ip}")
+        background.add_task(_notify_owner, f"New sign-up waiting for approval: {username}\nApprove or reject in Admin > Users.")
+    else:
+        log.info(f"signup for existing username '{username}' from {ip} (ignored)")
+    # same answer for new and taken names: the form must not reveal which usernames exist
+    return RedirectResponse("/signup?ok=1", status_code=303)
 
 
 @app.get("/login/totp", response_class=HTMLResponse)
@@ -216,7 +341,7 @@ class PasswordChangeReq(BaseModel):
 def change_password(
     request: Request,
     req: PasswordChangeReq,
-    user: dict = Depends(require_api_user),
+    user: dict = Depends(_no_demo),
     users: UserService = Depends(get_user_service),
     tokens: TokenService = Depends(get_token_service),
 ):
@@ -239,7 +364,7 @@ def totp_status(user: dict = Depends(require_api_user)):
 
 
 @app.post("/api/me/totp/setup")
-def totp_setup(user: dict = Depends(require_api_user)):
+def totp_setup(user: dict = Depends(_no_demo)):
     secret, uri = setup_totp(user["username"])
     return {"secret": secret, "uri": uri}
 
@@ -249,7 +374,7 @@ class TOTPCodeReq(BaseModel):
 
 
 @app.post("/api/me/totp/enable")
-def totp_enable(request: Request, req: TOTPCodeReq, user: dict = Depends(require_api_user)):
+def totp_enable(request: Request, req: TOTPCodeReq, user: dict = Depends(_no_demo)):
     if not enable_totp(user["username"], req.code.strip()):
         raise HTTPException(status_code=400, detail="Invalid TOTP code")
     log.info(f"totp enabled: '{user['username']}' from {_client_ip(request)}")
@@ -264,7 +389,7 @@ class TOTPDisableReq(BaseModel):
 def totp_disable(
     request: Request,
     req: TOTPDisableReq,
-    user: dict = Depends(require_api_user),
+    user: dict = Depends(_no_demo),
     users: UserService = Depends(get_user_service),
 ):
     u = users.get(user["username"])
@@ -336,6 +461,33 @@ def admin_restore_user(
 
 # ── Admin: cache debug ──
 
+@app.post("/api/admin/users/{username}/approve")
+def admin_approve(username: str, request: Request,
+                  admin: dict = Depends(require_api_role("admin")),
+                  users: UserService = Depends(get_user_service)):
+    return _set_status(username, "approved", request, admin, users)
+
+
+@app.post("/api/admin/users/{username}/reject")
+def admin_reject(username: str, request: Request,
+                 admin: dict = Depends(require_api_role("admin")),
+                 users: UserService = Depends(get_user_service)):
+    return _set_status(username, "rejected", request, admin, users)
+
+
+def _set_status(username: str, status: str, request: Request, admin: dict, users: UserService) -> dict:
+    u = users.get(username)
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    if u["role"] == "admin":
+        raise HTTPException(status_code=400, detail="Cannot change an admin's sign-up status")
+    users.set_status(username, status)
+    if status != "approved":
+        services.tokens.revoke_all_user_refresh(username)
+    log.info(f"signup {status}: '{username}' by '{admin['username']}' from {_client_ip(request)}")
+    return {"ok": True}
+
+
 @app.get("/api/admin/cache")
 def admin_cache_stats(
     _: dict = Depends(require_api_role("admin")),
@@ -366,7 +518,7 @@ class ReplyReq(BaseModel):
 
 
 @app.post("/api/start")
-def start_session(req: StartReq, _: str = Depends(require_api_auth)):
+def start_session(req: StartReq, _: dict = Depends(require_owner)):
     try:
         session_id = str(uuid.uuid4())
         session = PlannerSession(req.type, session_id)
@@ -379,7 +531,7 @@ def start_session(req: StartReq, _: str = Depends(require_api_auth)):
 
 
 @app.post("/api/reply")
-def reply(req: ReplyReq, _: str = Depends(require_api_auth)):
+def reply(req: ReplyReq, _: dict = Depends(require_owner)):
     session = _sessions.get(req.session_id)
     if not session:
         return {"message": "Session expired. Start a new one from the sidebar."}
@@ -399,13 +551,15 @@ class ChatReq(BaseModel):
 @app.post("/api/chat")
 def free_chat(
     req: ChatReq,
-    _: str = Depends(require_api_auth),
+    caller: dict = Depends(_caller),
     convs: ConversationService = Depends(get_conversation_service),
 ):
     from llama_index.core.llms import ChatMessage, MessageRole
+    max_tokens = _charge_llm(caller)
+    sid = f"u{caller['id']}:{req.session_id}"  # namespaced: nobody reads another user's chat by guessing an id
     try:
-        llm = get_llm()
-        history = convs.get_recent(req.session_id, limit=10)
+        llm = get_llm(max_tokens)
+        history = convs.get_recent(sid, limit=10)
         messages = [ChatMessage(role=MessageRole.SYSTEM, content=_FREE_CHAT_SYSTEM)]
         for turn in history:
             role = MessageRole.USER if turn["role"] == "user" else MessageRole.ASSISTANT
@@ -413,9 +567,9 @@ def free_chat(
         messages.append(ChatMessage(role=MessageRole.USER, content=req.message))
         response = llm.chat(messages)
         answer = response.message.content
-        turn_num = convs.next_turn(req.session_id)
-        convs.save_turn(req.session_id, "chat", "free", turn_num, "user", req.message)
-        convs.save_turn(req.session_id, "chat", "free", turn_num + 1, "assistant", answer)
+        turn_num = convs.next_turn(sid)
+        convs.save_turn(sid, "chat", "free", turn_num, "user", req.message)
+        convs.save_turn(sid, "chat", "free", turn_num + 1, "assistant", answer)
         return {"message": answer}
     except Exception as exc:
         return _api_error(exc)
@@ -428,15 +582,18 @@ class AskReq(BaseModel):
 
 
 @app.get("/api/status")
-def status(_: str = Depends(require_api_auth)):
+def status(_: dict = Depends(require_owner)):
     return {"message": get_week_status()}
 
 
 @app.post("/api/ask")
-def ask_kb(req: AskReq, _: str = Depends(require_api_auth)):
+def ask_kb(req: AskReq, caller: dict = Depends(_caller)):
     from src.core.query import ask
+    max_tokens = _charge_llm(caller)
+    # only the owner searches personal notes; everyone else gets the sample demo docs
+    collection = None if caller["role"] == "admin" else config.DEMO_COLLECTION
     try:
-        result = ask(req.question)
+        result = ask(req.question, collection=collection, max_tokens=max_tokens)
         answer = result["answer"]
         if result["sources"]:
             answer += "\n\nSources: " + ", ".join(result["sources"])
@@ -513,7 +670,10 @@ def _login_html(error_block: str) -> str:
     </div>
     <button class="btn btn-primary" type="submit">Sign in<span class="material-symbols-rounded">arrow_forward</span></button>
   </form>
-  <p class="hint">No account? Contact the admin.</p>
+  <form method="post" action="/login/demo" class="demo-form">
+    <button class="btn btn-outline" type="submit"><span class="material-symbols-rounded">play_circle</span>Try demo, no sign-up</button>
+  </form>
+  <p class="hint">No account? <a href="/signup">Request one</a> (the owner approves it).</p>
 </div>
 </main>
 </body>
@@ -547,3 +707,60 @@ def _totp_html(username: str, error_block: str) -> str:
 </main>
 </body>
 </html>"""
+
+
+def _signup_html(note_block: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+{_AUTH_HEAD}
+<title>AI Assistant — Sign up</title>
+</head>
+<body>
+<main class="auth-page">
+<div class="auth-card">
+  {_AUTH_BRAND}
+  <h1 class="headline">Request an account</h1>
+  <p class="sub">The owner approves each account. You can sign in after that.</p>
+  {note_block}
+  <form method="post" action="/signup">
+    <div class="field">
+      <label class="label" for="u">Username</label>
+      <input class="text-field" id="u" name="username" type="text" autocomplete="username" pattern="[a-zA-Z0-9_.]{{3,32}}" required autofocus>
+    </div>
+    <div class="field">
+      <label class="label" for="p">Password</label>
+      <input class="text-field" id="p" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <button class="btn btn-primary" type="submit">Send request<span class="material-symbols-rounded">arrow_forward</span></button>
+  </form>
+  <p class="hint"><a href="/login">Back to sign in</a></p>
+</div>
+</main>
+</body>
+</html>"""
+
+
+# ── B4.5: wipe demo accounts every night ──
+
+def _seconds_until(hour: int, now: datetime) -> float:
+    nxt = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if nxt <= now:
+        nxt += timedelta(days=1)
+    return (nxt - now).total_seconds()
+
+
+async def _demo_reset_loop():
+    while True:
+        await asyncio.sleep(_seconds_until(config.DEMO_RESET_HOUR, datetime.now()))
+        try:
+            n = await asyncio.to_thread(services.demo.reset)
+            log.info(f"demo reset: {n} demo account(s) removed")
+        except Exception:
+            log.exception("demo reset failed")
+
+
+@app.on_event("startup")
+async def _start_demo_reset():
+    if config.DEMO_ENABLED:
+        asyncio.create_task(_demo_reset_loop())

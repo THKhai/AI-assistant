@@ -158,6 +158,10 @@ textarea::placeholder { color: var(--faint); }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .badge-active  { background: rgb(52 211 153 / .12);  color: var(--emerald-400); }
 .badge-deleted { background: rgb(248 113 113 / .12); color: var(--red-400); }
+.badge-pending { background: rgb(56 189 248 / .12); color: var(--accent); }
+.today-list { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 8px; }
+.today-list li { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.today-list small { color: var(--muted); }
 
 #qr-container { background: #fff; display: inline-block; padding: 12px; border-radius: var(--radius); margin: 4px 0 16px; }
 .secret-key { font-family: ui-monospace, Consolas, monospace; color: var(--accent); user-select: all; font-size: 13px; word-break: break-all; }
@@ -210,6 +214,11 @@ textarea::placeholder { color: var(--faint); }
   </div>
 
   <div class="section">
+    <div class="section-label">Today</div>
+    <button class="nav-btn" id="btn-today" onclick="showToday()"><span class="material-symbols-rounded">checklist</span>Goals &amp; pace</button>
+  </div>
+
+  <div class="section owner-only">
     <div class="section-label">Planning</div>
     <button class="nav-btn" id="btn-daily"   onclick="startSession('daily')"><span class="material-symbols-rounded">today</span>Daily</button>
     <button class="nav-btn" id="btn-evening" onclick="startSession('evening')"><span class="material-symbols-rounded">bedtime</span>Evening</button>
@@ -224,7 +233,7 @@ textarea::placeholder { color: var(--faint); }
     <button class="nav-btn"        id="btn-ask"  onclick="switchMode('ask')"><span class="material-symbols-rounded">travel_explore</span>Ask Knowledge</button>
   </div>
 
-  <div class="section">
+  <div class="section no-demo">
     <div class="section-label">Account</div>
     <button class="nav-btn" id="btn-password" onclick="showChangePassword()"><span class="material-symbols-rounded">key</span>Change Password</button>
     <button class="nav-btn" id="btn-totp"     onclick="showTOTP()"><span class="material-symbols-rounded">shield_lock</span>Two-Factor Auth</button>
@@ -235,7 +244,7 @@ textarea::placeholder { color: var(--faint); }
     <button class="nav-btn" id="btn-users" onclick="showUsers()"><span class="material-symbols-rounded">group</span>Users</button>
   </div>
 
-  <div class="section">
+  <div class="section owner-only">
     <div class="section-label">System</div>
     <button class="nav-btn" id="btn-gendb" onclick="runGenDB()"><span class="material-symbols-rounded">database</span>Run GenDB</button>
     <button class="nav-btn" id="btn-flow"  onclick="showFlowChart()"><span class="material-symbols-rounded">account_tree</span>System Flow</button>
@@ -393,6 +402,18 @@ flowchart TD
     </div>
   </div>
 
+  <!-- Today: goals + pace + today's tasks (/api/briefing) -->
+  <div id="panel-today" class="panel">
+    <div class="panel-inner">
+      <div class="panel-header">
+        <h2 class="headline">Goals &amp; pace</h2>
+        <p>Today's tasks and whether each goal is on track for its deadline.</p>
+      </div>
+      <div id="today-alert" class="alert"></div>
+      <div class="card" id="today-content">Loading…</div>
+    </div>
+  </div>
+
   <!-- Admin: Users panel -->
   <div id="panel-users" class="panel">
     <div class="panel-inner">
@@ -511,6 +532,16 @@ function renderWelcome(title, text, chips) {
 }
 function firstName() { return currentUser.username ? currentUser.username : 'there'; }
 function chatWelcome() {
+  if (currentUser.role !== 'admin') {
+    renderWelcome(`Hi, ${firstName()}`, currentUser.role === 'demo'
+        ? 'This is a demo account with sample goals. It is wiped every night.'
+        : 'Check your goals, or just ask me anything.', [
+      { icon: 'checklist',      label: 'Am I on track?', hint: 'Goals, pace, today',     run: () => showToday() },
+      { icon: 'chat_bubble',    label: 'Ask anything',   hint: 'Free chat',              run: () => document.getElementById('input').focus() },
+      { icon: 'travel_explore', label: 'Ask the sample notes', hint: 'RAG over demo docs', run: () => switchMode('ask') },
+    ]);
+    return;
+  }
   renderWelcome(`Hi, ${firstName()}`, 'Plan your day, check if you are on track, or just ask me anything.', [
     { icon: 'today',          label: 'Plan my day',   hint: 'Start a daily session',  run: () => startSession('daily') },
     { icon: 'monitoring',     label: 'Am I on track?', hint: 'Show plan status',      run: () => showStatus() },
@@ -528,6 +559,11 @@ async function loadCurrentUser() {
   document.getElementById('sidebar-avatar').textContent = (data.username || '?').slice(0, 1);
   if (data.role === 'admin') {
     document.getElementById('admin-section').style.display = 'block';
+  } else {
+    document.querySelectorAll('.owner-only').forEach(el => el.style.display = 'none');
+  }
+  if (data.role === 'demo') {
+    document.querySelectorAll('.no-demo').forEach(el => el.style.display = 'none');
   }
   // refresh the greeting with the real name if the welcome is still on screen
   const w = document.getElementById('welcome');
@@ -747,9 +783,14 @@ async function showUsers() {
               <option value="admin"${u.role==='admin'?' selected':''}>admin</option>
             </select>
           </td>
-          <td><span class="badge badge-${u.deleted?'deleted':'active'}">${u.deleted?'deleted':'active'}</span></td>
+          <td>${u.deleted ? '<span class="badge badge-deleted">deleted</span>'
+               : u.status === 'approved' ? '<span class="badge badge-active">active</span>'
+               : `<span class="badge badge-pending">${esc(u.status)}</span>`}</td>
           <td class="muted" style="margin:0">${(u.created_at||'').slice(0,10)||'—'}</td>
           <td><div class="actions">
+            ${u.status === 'pending' ? `
+              <button class="btn btn-success btn-sm" onclick="setStatus('${esc(u.username)}','approve')">Approve</button>
+              <button class="btn btn-danger btn-sm" onclick="setStatus('${esc(u.username)}','reject')">Reject</button>` : ''}
             <button class="btn btn-outline btn-sm" onclick="saveRole('${esc(u.username)}')">Save</button>
             ${u.username !== currentUser.username
               ? (u.deleted
@@ -777,6 +818,38 @@ async function deleteUser(username) {
   showAlert('users-alert', data.ok ? `${username} deleted.` : (data.detail||'Error.'), data.ok?'success':'error');
   if (data.ok) setTimeout(showUsers, 800);
 }
+async function setStatus(username, action) {
+  const data = await apiPost(`/api/admin/users/${username}/${action}`, {});
+  if (!data) return;
+  showAlert('users-alert', data.ok ? `${username}: ${action}d.` : (data.detail||'Error.'), data.ok?'success':'error');
+  if (data.ok) setTimeout(showUsers, 800);
+}
+
+// ── Today: goals + pace ──
+const PACE_LABEL = { done: 'done', on_track: 'on track', behind: 'behind', overdue: 'overdue' };
+async function showToday() {
+  setHeader('checklist', 'Goals & pace'); setActive('btn-today'); closeSidebar();
+  showPanel('panel-today');
+  const content = document.getElementById('today-content');
+  content.textContent = 'Loading…';
+  const b = await apiGet('/api/briefing');
+  if (!b?.goals) { content.textContent = 'Failed to load.'; return; }
+  const task = t => `<li><span>${esc(t.title)} <small>${t.est_minutes + t.extended_minutes} min · ${esc(t.status)}</small></span>
+    ${t.status !== 'done' ? `<button class="btn btn-outline btn-sm" onclick="taskAction(${t.id},'${t.status==='running'?'done':'start'}')">${t.status==='running'?'Done':'Start'}</button>` : ''}</li>`;
+  const goal = g => `<li><span>${esc(g.title)} <small>${g.units_done}/${g.total_units} · ${g.days_left} day(s) left</small></span>
+    <span class="badge badge-${g.status==='behind'||g.status==='overdue'?'deleted':'active'}">${PACE_LABEL[g.status]||esc(g.status)}</span></li>`;
+  content.innerHTML = `
+    <h3>Today</h3>
+    ${b.tasks.length ? `<ul class="today-list">${b.tasks.map(task).join('')}</ul>` : '<p class="muted">No tasks planned for today.</p>'}
+    <h3>Goals</h3>
+    ${b.goals.length ? `<ul class="today-list">${b.goals.map(goal).join('')}</ul>` : '<p class="muted">No goals yet.</p>'}`;
+}
+async function taskAction(id, action) {
+  const data = await apiPost(`/api/tasks/${id}/${action}`, {});
+  if (data && data.detail) showAlert('today-alert', typeof data.detail === 'string' ? data.detail : 'Error.', 'error');
+  showToday();
+}
+
 async function restoreUser(username) {
   const data = await apiPost(`/api/admin/users/${username}/restore`, {});
   if (!data) return;
