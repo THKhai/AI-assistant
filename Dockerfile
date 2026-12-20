@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Build tools needed by some Python packages (tokenizers, chromadb)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+    build-essential tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # CPU-only torch first: neither the dev PC nor the home server has CUDA.

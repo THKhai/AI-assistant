@@ -8,6 +8,7 @@ services:
     environment:
       - ENVIRONMENT=prod
       - VECTOR_BACKEND=chroma
+      - TZ=Asia/Ho_Chi_Minh   # reminders/EVENING_HOUR use local time (needs tzdata in Dockerfile)
     volumes:
       - ./data/sqlite:/app/data/sqlite
       - ./data/chroma_db:/app/data/chroma_db
@@ -31,6 +32,8 @@ services:
     restart: unless-stopped
     command: ["python", "main.py", "bot"]
     env_file: .env
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
     volumes:
       - ./data/sqlite:/app/data/sqlite
       - ./data/chroma_db:/app/data/chroma_db
