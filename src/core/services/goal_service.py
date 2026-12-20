@@ -6,7 +6,7 @@ account can never read or change the owner's data (B4).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlmodel import Session, select
@@ -76,6 +76,19 @@ def compute_pace(total_units: int, units_done: int, start: date, deadline: date,
         expected_done=expected, behind_by=max(expected - units_done, 0.0) if status != "done" else 0.0,
         current_per_day=current, required_per_day=required, minutes_logged=minutes_logged,
     )
+
+
+# ── Reminder time: pure function ──
+
+REMIND_FRACTION = 0.25      # ask when ~25% of the planned time is left…
+REMIND_MIN_MINUTES = 5      # …but never later than 5 minutes before the end
+
+
+def remind_at(started_at: datetime, est_minutes: int, extended_minutes: int = 0) -> datetime:
+    """When to ask "X min left, done?" for a running task (40 min task → minute 30)."""
+    total = est_minutes + extended_minutes
+    before_end = min(max(round(total * REMIND_FRACTION), REMIND_MIN_MINUTES), total)
+    return started_at + timedelta(minutes=total - before_end)
 
 
 # ── Service ──
@@ -179,11 +192,51 @@ class GoalService:
                 raise InvalidStateError(f"task {task_id} is already done")
             row.extended_minutes += minutes
             row.extend_count += 1
+            row.reminded_at = None  # remind again near the new end
             row.updated_at = datetime.utcnow()
             s.add(row)
+            self._shift_later_tasks(s, user_id, row, minutes)
             s.commit()
             s.refresh(row)
             return _to_dict(row)
+
+    @staticmethod
+    def _shift_later_tasks(s: Session, user_id: int, task: GoalTask, minutes: int) -> None:
+        """Push today's later pending tasks back by the same minutes (plan sentence 2)."""
+        anchor = task.start_at or task.started_at
+        if anchor is None:
+            return
+        later = s.exec(
+            select(GoalTask).where(
+                GoalTask.user_id == user_id, GoalTask.status == "pending", GoalTask.deleted == 0,
+                GoalTask.id != task.id, GoalTask.start_at != None, GoalTask.start_at >= anchor)  # noqa: E711
+        ).all()
+        for t in later:
+            if t.start_at.date() == anchor.date():
+                t.start_at += timedelta(minutes=minutes)
+                t.updated_at = datetime.utcnow()
+                s.add(t)
+
+    # reminders (E0.3): everything the scheduler needs is in the DB → restart-safe
+    def due_reminders(self, user_id: int, now: datetime) -> list[dict]:
+        with Session(get_engine()) as s:
+            rows = s.exec(
+                select(GoalTask).where(GoalTask.user_id == user_id, GoalTask.status == "running",
+                                       GoalTask.deleted == 0, GoalTask.reminded_at == None)  # noqa: E711
+            ).all()
+            due = []
+            for r in rows:
+                if r.started_at and now >= remind_at(r.started_at, r.est_minutes, r.extended_minutes):
+                    end = r.started_at + timedelta(minutes=r.est_minutes + r.extended_minutes)
+                    due.append({**_to_dict(r), "minutes_left": max(round((end - now).total_seconds() / 60), 0)})
+            return due
+
+    def mark_reminded(self, user_id: int, task_id: int, now: datetime) -> None:
+        with Session(get_engine()) as s:
+            row = self._task(s, user_id, task_id)
+            row.reminded_at = now
+            s.add(row)
+            s.commit()
 
     def mark_done(self, user_id: int, task_id: int) -> dict:
         with Session(get_engine()) as s:

@@ -12,6 +12,10 @@ DEEPSEEK_MODEL = "deepseek-chat"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 ALLOWED_USER_ID = int(os.getenv("ALLOWED_USER_ID", "0"))
+# E0.3 reminders: which web/DB user owns the Telegram chat (ALLOWED_USER_ID).
+# Empty = reminders off. shortcut: one Telegram user only (v1 scope); move to a users.telegram_chat_id column for multi-user (v2).
+BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "")
+EVENING_HOUR = int(os.getenv("EVENING_HOUR", "21"))   # local time of the evening pace check
 
 VECTOR_BACKEND = os.getenv("VECTOR_BACKEND", "chroma")
 CHROMA_PATH = str(BASE_DIR / "data" / "chroma_db")

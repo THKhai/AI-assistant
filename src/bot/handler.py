@@ -1,9 +1,9 @@
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, MessageHandler, ContextTypes, filters
 
 from src.core import config
 from src.core.logger import get_logger
-from src.bot import router
+from src.bot import router, scheduler
 
 log = get_logger("bot")
 
@@ -106,7 +106,8 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 def build_app():
-    app = ApplicationBuilder().token(config.TELEGRAM_BOT_TOKEN).build()
+    app = (ApplicationBuilder().token(config.TELEGRAM_BOT_TOKEN)
+           .post_init(scheduler.start).post_shutdown(scheduler.stop).build())
     app.add_handler(CommandHandler("daily", cmd_daily))
     app.add_handler(CommandHandler("evening", cmd_evening))
     app.add_handler(CommandHandler("weekly", cmd_weekly))
@@ -115,6 +116,7 @@ def build_app():
     app.add_handler(CommandHandler("done", cmd_done))
     app.add_handler(CommandHandler("ask", cmd_ask))
     app.add_handler(CommandHandler("ingest", cmd_ingest))
+    app.add_handler(CallbackQueryHandler(scheduler.on_reminder_button, pattern=r"^task:\d+:(done|ext\d+)$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.add_error_handler(on_error)
     return app

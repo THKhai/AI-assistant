@@ -58,6 +58,12 @@ def goal_pace(goal_id: int, uid: int = Depends(current_user_id)):
     return t.get_pace(uid, goal_id)
 
 
+@router.get("/briefing", response_model=t.BriefingOut)
+def briefing(uid: int = Depends(current_user_id)):
+    """Called when the PC starts (desktop bot, E0 phase 1b): today's tasks + pace per goal."""
+    return t.get_briefing(uid)
+
+
 # ── tasks ──
 
 @router.post("/tasks", response_model=t.TaskOut, status_code=201)

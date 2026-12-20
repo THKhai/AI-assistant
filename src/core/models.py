@@ -134,6 +134,7 @@ class GoalTask(SQLModel, table=True):
     status: str = Field(default="pending")  # pending | running | done
     extended_minutes: int = Field(default=0)
     extend_count: int = Field(default=0)
+    reminded_at: Optional[datetime] = None  # migration 009
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     deleted: int = Field(default=0)

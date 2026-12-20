@@ -157,3 +157,19 @@ def log_progress(user_id: int, task_id: int, data: LogProgressIn) -> ProgressOut
 
 def get_pace(user_id: int, goal_id: int, today: date | None = None) -> PaceOut:
     return PaceOut.model_validate(services.goals.get_pace(user_id, goal_id, today))
+
+
+# ── Briefing (E0.3): "what's on today + am I on track", for PC start / evening ──
+
+class BriefingOut(BaseModel):
+    day: date
+    tasks: list[TaskOut]        # running, or planned to start today
+    goals: list[PaceOut]
+
+
+def get_briefing(user_id: int, today: date | None = None) -> BriefingOut:
+    today = today or date.today()
+    tasks = [x for x in list_tasks(user_id)
+             if x.status == "running" or (x.status == "pending" and x.start_at and x.start_at.date() == today)]
+    goals = [get_pace(user_id, g.id, today) for g in list_goals(user_id)]
+    return BriefingOut(day=today, tasks=tasks, goals=goals)
