@@ -1,4 +1,5 @@
 import uuid
+from html import escape
 from pathlib import Path
 
 from cachetools import TTLCache
@@ -75,7 +76,7 @@ def health():
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(error: str = ""):
-    err = f'<p class="error">{error}</p>' if error else ""
+    err = f'<p class="error">{escape(error)}</p>' if error else ""
     return HTMLResponse(_login_html(err))
 
 
@@ -121,7 +122,7 @@ def login_totp_page(ai_totp_pending: str = Cookie(default=None), error: str = ""
     username = validate_totp_temp_token(ai_totp_pending)
     if not username:
         return RedirectResponse("/login", status_code=303)
-    err = f'<p class="error">{error}</p>' if error else ""
+    err = f'<p class="error">{escape(error)}</p>' if error else ""
     return HTMLResponse(_totp_html(username, err))
 
 
@@ -468,43 +469,53 @@ def index(_: str = Depends(require_auth)):
 
 
 # ── Login page HTML ──
+# Same look as the main app: shared tokens in /static/theme.css (portfolio style).
+
+_AUTH_HEAD = """<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block">
+<link rel="stylesheet" href="/static/theme.css">"""
+
+_AUTH_BRAND = """<div class="auth-brand">
+    <span class="mark"><span class="material-symbols-rounded">smart_toy</span></span>
+    <div>
+      <div style="font-weight:600;font-size:15px">AI Assistant</div>
+      <div class="status"><span class="live-dot"></span>Work butler</div>
+    </div>
+  </div>"""
+
 
 def _login_html(error_block: str) -> str:
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{_AUTH_HEAD}
 <title>AI Assistant — Login</title>
-<style>
-* {{ box-sizing: border-box; margin: 0; padding: 0; }}
-body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; display: flex; align-items: center; justify-content: center; min-height: 100dvh; }}
-.card {{ background: #161616; border: 1px solid #242424; border-radius: 14px; padding: 40px 36px; width: 100%; max-width: 360px; }}
-.logo {{ font-size: 32px; text-align: center; margin-bottom: 6px; }}
-h1 {{ font-size: 18px; font-weight: 600; text-align: center; margin-bottom: 28px; color: #fff; }}
-label {{ display: block; font-size: 12px; color: #666; margin-bottom: 6px; letter-spacing: .05em; text-transform: uppercase; }}
-input {{ width: 100%; background: #1a1a1a; border: 1px solid #2e2e2e; color: #e0e0e0; border-radius: 8px; padding: 10px 12px; font-size: 14px; outline: none; margin-bottom: 18px; transition: border-color .15s; }}
-input:focus {{ border-color: #3a6ea5; }}
-button {{ width: 100%; background: #1b3358; color: #7eb8f7; border: 1px solid #234272; border-radius: 8px; padding: 11px; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .12s; }}
-button:hover {{ background: #234272; }}
-.error {{ color: #ff7070; font-size: 13px; margin-bottom: 16px; text-align: center; }}
-.hint {{ color: #444; font-size: 12px; text-align: center; margin-top: 20px; }}
-</style>
 </head>
 <body>
-<div class="card">
-  <div class="logo">🤖</div>
-  <h1>AI Assistant</h1>
+<main class="auth-page">
+<div class="auth-card">
+  {_AUTH_BRAND}
+  <h1 class="headline">Welcome back</h1>
+  <p class="sub">Sign in to plan, track and stay on pace.</p>
   {error_block}
   <form method="post" action="/login">
-    <label for="u">Username</label>
-    <input id="u" name="username" type="text" autocomplete="username" autofocus required>
-    <label for="p">Password</label>
-    <input id="p" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit">Sign in</button>
+    <div class="field">
+      <label class="label" for="u">Username</label>
+      <input class="text-field" id="u" name="username" type="text" autocomplete="username" autofocus required>
+    </div>
+    <div class="field">
+      <label class="label" for="p">Password</label>
+      <input class="text-field" id="p" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary" type="submit">Sign in<span class="material-symbols-rounded">arrow_forward</span></button>
   </form>
   <p class="hint">No account? Contact the admin.</p>
 </div>
+</main>
 </body>
 </html>"""
 
@@ -513,40 +524,26 @@ def _totp_html(username: str, error_block: str) -> str:
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{_AUTH_HEAD}
 <title>AI Assistant — Two-Factor Auth</title>
-<style>
-* {{ box-sizing: border-box; margin: 0; padding: 0; }}
-body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; display: flex; align-items: center; justify-content: center; min-height: 100dvh; }}
-.card {{ background: #161616; border: 1px solid #242424; border-radius: 14px; padding: 40px 36px; width: 100%; max-width: 360px; }}
-.logo {{ font-size: 32px; text-align: center; margin-bottom: 6px; }}
-h1 {{ font-size: 18px; font-weight: 600; text-align: center; margin-bottom: 6px; color: #fff; }}
-.sub {{ font-size: 13px; color: #555; text-align: center; margin-bottom: 28px; }}
-label {{ display: block; font-size: 12px; color: #666; margin-bottom: 6px; letter-spacing: .05em; text-transform: uppercase; }}
-input {{ width: 100%; background: #1a1a1a; border: 1px solid #2e2e2e; color: #e0e0e0; border-radius: 8px; padding: 10px 12px; font-size: 22px; outline: none; margin-bottom: 18px; transition: border-color .15s; text-align: center; letter-spacing: .3em; }}
-input:focus {{ border-color: #3a6ea5; }}
-button {{ width: 100%; background: #1b3358; color: #7eb8f7; border: 1px solid #234272; border-radius: 8px; padding: 11px; font-size: 14px; font-weight: 500; cursor: pointer; transition: background .12s; }}
-button:hover {{ background: #234272; }}
-.error {{ color: #ff7070; font-size: 13px; margin-bottom: 16px; text-align: center; }}
-.back {{ color: #444; font-size: 12px; text-align: center; margin-top: 20px; }}
-.back a {{ color: #555; text-decoration: none; }}
-.back a:hover {{ color: #888; }}
-</style>
 </head>
 <body>
-<div class="card">
-  <div class="logo">🔐</div>
-  <h1>Two-Factor Auth</h1>
-  <p class="sub">Code for <strong>{username}</strong></p>
+<main class="auth-page">
+<div class="auth-card">
+  {_AUTH_BRAND}
+  <h1 class="headline">Two-factor auth</h1>
+  <p class="sub">Enter the code from your authenticator app for <strong>{escape(username)}</strong>.</p>
   {error_block}
   <form method="post" action="/login/totp">
-    <label for="code">Authenticator Code</label>
-    <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{{6}}"
-           maxlength="6" autocomplete="one-time-code" autofocus required placeholder="000000">
-    <button type="submit">Verify</button>
+    <div class="field">
+      <label class="label" for="code">Authenticator code</label>
+      <input class="text-field code-input" id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{{6}}"
+             maxlength="6" autocomplete="one-time-code" autofocus required placeholder="000000">
+    </div>
+    <button class="btn btn-primary" type="submit">Verify<span class="material-symbols-rounded">check</span></button>
   </form>
-  <p class="back"><a href="/login">Back to login</a></p>
+  <p class="hint"><a href="/login">Back to login</a></p>
 </div>
+</main>
 </body>
 </html>"""
