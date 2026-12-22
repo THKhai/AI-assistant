@@ -1,4 +1,6 @@
 """HTTP layer: auth cookie → user_id scoping, status codes, domain errors → 404/409."""
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,7 +25,7 @@ def test_requires_auth(client):
 
 def test_goal_task_flow_and_isolation(client, alice, bob):
     _login(client, "alice")
-    r = client.post("/api/goals", json={"title": "Exam", "deadline": "2026-12-20", "total_units": 8})
+    r = client.post("/api/goals", json={"title": "Exam", "deadline": (date.today() + timedelta(days=30)).isoformat(), "total_units": 8})
     assert r.status_code == 201
     goal_id = r.json()["id"]
 

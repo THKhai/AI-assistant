@@ -54,7 +54,7 @@ services:
   # Named tunnel (persistent domain, requires CLOUDFLARE_TUNNEL_TOKEN in .env):
   #   Change command below to: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2   # pinned; bump on purpose, not on every pull
     restart: unless-stopped
     command: tunnel --no-autoupdate --url http://ai-web:8000
     networks:

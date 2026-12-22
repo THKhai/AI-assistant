@@ -24,6 +24,14 @@ jobs:
             exit 1
           fi
 
+      # Gate: a red test stops the deploy before any running container is touched.
+      # Runs in the freshly built image, without .env or data/ volumes; JWT_SECRET is a throwaway test value.
+      - name: Run tests
+        run: |
+          docker build -t home-assistant-ci .
+          docker run --rm -e JWT_SECRET=ci-test-only home-assistant-ci \
+            sh -c "pip install --no-cache-dir -q pytest==8.3.5 && python -m pytest -q"
+
       - name: Rebuild and restart containers
         run: |
           PROFILES=""
