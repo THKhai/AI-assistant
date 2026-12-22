@@ -9,7 +9,6 @@ C# view: a BackgroundService with a PeriodicTimer that polls the DB.
 from __future__ import annotations
 
 import asyncio
-import math
 from datetime import date, datetime
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -17,7 +16,8 @@ from telegram.ext import Application, ContextTypes
 
 from src.core import config, services
 from src.core.logger import get_logger
-from src.tools import goal_tools as t
+from app.features.goals import tools as t
+from app.features.goals.reminders import pace_warning  # noqa: F401  (re-exported for tests)
 
 log = get_logger("scheduler")
 
@@ -40,25 +40,6 @@ def reminder_keyboard(task_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton("Xong", callback_data=f"task:{task_id}:done"),
         *[InlineKeyboardButton(f"+{m} phút", callback_data=f"task:{task_id}:ext{m}") for m in EXTEND_CHOICES],
     ]])
-
-
-def pace_warning(p: t.PaceOut) -> str | None:
-    """Plain-text warning with 2 options, or None when the goal is fine (silence = on track)."""
-    if p.status == "overdue":
-        return (f"⚠️ {p.title}: đã quá hạn {p.deadline:%d/%m}, còn {p.units_left}/{p.total_units} phần.\n"
-                f"Phương án: (1) dời deadline, (2) bỏ bớt phần ít quan trọng.")
-    if p.status != "behind":
-        return None
-    need = math.ceil(p.required_per_day * 10) / 10
-    can_finish = math.floor(p.current_per_day * p.days_left)
-    hours = ""
-    if p.units_done and p.minutes_logged:
-        per_unit = p.minutes_logged / p.units_done
-        hours = f" (~{need * per_unit / 60:.1f} giờ/ngày)"
-    return (f"⚠️ {p.title}: đang chậm {p.behind_by:.1f} phần, còn {p.days_left} ngày, còn {p.units_left} phần.\n"
-            f"Cần {need} phần/ngày{hours}, hiện đang {p.current_per_day:.1f} phần/ngày.\n"
-            f"Phương án: (1) tăng lên {need} phần/ngày, "
-            f"(2) giữ tốc độ hiện tại và bỏ bớt {max(p.units_left - can_finish, 0)} phần.")
 
 
 async def run_tick(bot, chat_id: int, uid: int, now_utc: datetime, now_local: datetime) -> int:

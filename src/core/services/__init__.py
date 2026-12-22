@@ -1,5 +1,5 @@
 from .demo_service import DemoService, QuotaExceeded
-from .goal_service import GoalService, InvalidStateError, NotFoundError
+from app.features.goals.service import GoalService, InvalidStateError, NotFoundError
 from .knowledge_service import KnowledgeService
 from .plan_service import ConversationService, PlanService
 from .token_service import TotpService, TokenService

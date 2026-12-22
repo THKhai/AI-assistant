@@ -12,7 +12,7 @@ from sqlalchemy import text
 from src.core import config
 from src.core.db import get_engine
 
-from .goal_service import GoalService
+from app.features.goals.service import GoalService
 from .user_service import UserService
 
 DEMO_ROLE = "demo"
