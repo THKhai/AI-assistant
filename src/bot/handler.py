@@ -1,98 +1,65 @@
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, MessageHandler, ContextTypes, filters
 
+from app.bootstrap import build_bus
+from app.bus import Caller, Command, Forbidden
+from app.features.knowledge.commands import Ask, Ingest
+from app.features.planner.commands import EndPlanner, PlannerReply, PlannerStatus, StartPlanner
 from src.core import config
 from src.core.logger import get_logger
-from src.bot import router, scheduler
+from src.bot import scheduler
 
 log = get_logger("bot")
 
 
-def _guard(update: Update) -> bool:
+def caller(update: Update) -> Caller:
+    """Telegram user → bus caller. The owner is admin; anyone else is refused by the bus."""
     uid = update.effective_user.id
-    if uid != config.ALLOWED_USER_ID:
-        log.warning(f"blocked unauthorized user {uid}")
-        return False
-    return True
+    # shortcut: Caller.id is the Telegram id and "owner" is ALLOWED_USER_ID until the Telegram↔user link table (S7, 🔴).
+    return Caller(id=uid, role="admin" if uid == config.ALLOWED_USER_ID else "guest")
 
 
-async def cmd_daily(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/daily from user {update.effective_user.id}")
-    msg = router.start_planner_session(update.effective_user.id, "daily")
+async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, progress: str | None = None) -> None:
+    """Send one command through the bus and reply. Slow work runs in a thread, so reminders keep ticking."""
+    bus = ctx.application.bot_data["bus"]
+    me = caller(update)
+    if progress and me.role == "admin":        # only the owner sees "working…"; the bus still decides permission
+        await update.message.reply_text(progress)
+    try:
+        msg = await bus.dispatch(cmd, me)
+    except Forbidden:
+        return                                   # same as the old _guard: ignore strangers silently (bus logged it)
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 
-async def cmd_evening(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/evening from user {update.effective_user.id}")
-    msg = router.start_planner_session(update.effective_user.id, "evening")
-    await update.message.reply_text(msg, parse_mode="Markdown")
-
-
-async def cmd_weekly(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/weekly from user {update.effective_user.id}")
-    msg = router.start_planner_session(update.effective_user.id, "weekly")
-    await update.message.reply_text(msg, parse_mode="Markdown")
-
-
-async def cmd_monthly(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/monthly from user {update.effective_user.id}")
-    msg = router.start_planner_session(update.effective_user.id, "monthly")
-    await update.message.reply_text(msg, parse_mode="Markdown")
+def _planner(kind: str):
+    async def cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+        await _run(update, ctx, StartPlanner(kind=kind))
+    return cmd
 
 
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/status from user {update.effective_user.id}")
-    msg = router.handle_status()
-    await update.message.reply_text(msg, parse_mode="Markdown")
+    await _run(update, ctx, PlannerStatus())
 
 
 async def cmd_done(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/done from user {update.effective_user.id}")
-    router.end_session(update.effective_user.id)
-    await update.message.reply_text("Session ended. Use a command to start a new one.")
+    await _run(update, ctx, EndPlanner())
 
 
 async def cmd_ask(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
     question = " ".join(ctx.args)
     if not question:
         await update.message.reply_text("Usage: /ask <your question>")
         return
-    log.info(f"/ask '{question}' from user {update.effective_user.id}")
-    await update.message.reply_text("Searching...", parse_mode="Markdown")
-    msg = router.handle_ask(question, update.effective_user.id)
-    await update.message.reply_text(msg, parse_mode="Markdown")
+    await _run(update, ctx, Ask(question=question[:2000]), progress="Searching...")
 
 
 async def cmd_ingest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    log.info(f"/ingest from user {update.effective_user.id}")
-    await update.message.reply_text("Indexing files...")
-    msg = router.handle_ingest()
-    await update.message.reply_text(msg, parse_mode="Markdown")
+    await _run(update, ctx, Ingest(), progress="Indexing files...")
 
 
 async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if not _guard(update):
-        return
-    text = update.message.text or ""
-    log.debug(f"message from {update.effective_user.id}: {text[:80]}")
-    msg = router.handle_message(update.effective_user.id, text)
-    await update.message.reply_text(msg, parse_mode="Markdown")
+    await _run(update, ctx, PlannerReply(text=update.message.text or ""))
 
 
 async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
@@ -108,10 +75,11 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
 def build_app():
     app = (ApplicationBuilder().token(config.TELEGRAM_BOT_TOKEN)
            .post_init(scheduler.start).post_shutdown(scheduler.stop).build())
-    app.add_handler(CommandHandler("daily", cmd_daily))
-    app.add_handler(CommandHandler("evening", cmd_evening))
-    app.add_handler(CommandHandler("weekly", cmd_weekly))
-    app.add_handler(CommandHandler("monthly", cmd_monthly))
+    app.bot_data["bus"] = build_bus()
+    app.add_handler(CommandHandler("daily", _planner("daily")))
+    app.add_handler(CommandHandler("evening", _planner("evening")))
+    app.add_handler(CommandHandler("weekly", _planner("weekly")))
+    app.add_handler(CommandHandler("monthly", _planner("monthly")))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("done", cmd_done))
     app.add_handler(CommandHandler("ask", cmd_ask))

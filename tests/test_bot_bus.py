@@ -1,0 +1,81 @@
+"""S3 gate: Telegram handlers go through the bus, so a slow LLM call no longer delays a reminder."""
+import asyncio
+import time
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from app.bootstrap import build_bus
+from src.bot import handler, router, scheduler
+from src.core import config, services
+from src.tools import goal_tools as t
+
+OWNER = 42
+T0 = datetime(2026, 12, 20, 9, 0)
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, reply_markup=None):
+        self.sent.append(text)
+
+
+def fake_update(user_id: int, replies: list, text: str = ""):
+    async def reply_text(msg, parse_mode=None):
+        replies.append(msg)
+    return SimpleNamespace(effective_user=SimpleNamespace(id=user_id),
+                           message=SimpleNamespace(text=text, reply_text=reply_text))
+
+
+@pytest.fixture()
+def bot_ctx(temp_db, monkeypatch):
+    monkeypatch.setattr(config, "ALLOWED_USER_ID", OWNER)
+    monkeypatch.setattr(config, "EVENING_HOUR", 21)
+    monkeypatch.setattr(scheduler, "_last_evening", None)
+
+    def slow_llm(user_id, kind):
+        time.sleep(0.5)                       # a blocking DeepSeek call
+        return f"plan:{kind}"
+    monkeypatch.setattr(router, "start_planner_session", slow_llm)
+    return SimpleNamespace(application=SimpleNamespace(bot_data={"bus": build_bus()}), args=[])
+
+
+def test_slow_llm_does_not_delay_a_reminder(alice, bot_ctx):
+    task = t.create_task(alice, t.CreateTaskIn(title="Review chapter 3", est_minutes=40))
+    services.goals.start_task(alice, task.id, now=T0)
+    replies, bot = [], FakeBot()
+
+    async def main():
+        daily = asyncio.create_task(handler._planner("daily")(fake_update(OWNER, replies), bot_ctx))
+        await asyncio.sleep(0.05)             # /daily is now inside the slow call
+        start = time.perf_counter()
+        sent = await scheduler.run_tick(bot, 123, alice, T0 + timedelta(minutes=31), datetime(2026, 12, 20, 10, 0))
+        took = time.perf_counter() - start
+        still_running = not daily.done()
+        await daily
+        return sent, took, still_running
+
+    sent, took, still_running = asyncio.run(main())
+    assert sent == 1 and "còn 9 phút" in bot.sent[0]
+    assert still_running and took < 0.25       # the reminder went out while the LLM call was still running
+    assert replies == ["plan:daily"]
+
+
+def test_stranger_is_ignored_and_nothing_runs(bot_ctx, monkeypatch):
+    called = []
+    monkeypatch.setattr(router, "handle_status", lambda: called.append(1) or "x")
+    replies = []
+    asyncio.run(handler.cmd_status(fake_update(OWNER + 1, replies), bot_ctx))
+    asyncio.run(handler.cmd_ask(fake_update(OWNER + 1, replies), SimpleNamespace(**{**vars(bot_ctx), "args": ["hi"]})))
+    assert replies == [] and called == []
+
+
+def test_owner_gets_progress_then_answer(bot_ctx, monkeypatch):
+    monkeypatch.setattr(router, "handle_ask", lambda q, uid: f"answer:{q}:{uid}")
+    replies = []
+    ctx = SimpleNamespace(**{**vars(bot_ctx), "args": ["what", "is", "RAG"]})
+    asyncio.run(handler.cmd_ask(fake_update(OWNER, replies), ctx))
+    assert replies == ["Searching...", f"answer:what is RAG:{OWNER}"]
