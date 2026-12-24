@@ -10,9 +10,18 @@
 
   @if (session.isDemo()) {
     <section class="col demo">
-      <h2 class="col-title">Goals in the sample data</h2>
       <p class="muted">Planning is for accounts. In the demo, chat with the assistant on the right or ask the sample notes.</p>
       @if (demoBriefing(); as d) {
+        <h2 class="col-title">Today in the sample data</h2>
+        <ol class="timeline">
+          @for (t of d.tasks; track t.id) {
+            <li [class.running]="t.status === 'running'">
+              <span class="when">{{ t.start_at ? t.start_at.slice(11, 16) : '—' }}</span>
+              <div class="what"><span class="t-title">{{ t.title }}</span><span class="t-meta">{{ t.est_minutes + t.extended_minutes }} min{{ t.status === 'running' ? ', running' : '' }}</span></div>
+            </li>
+          } @empty { <li class="none">No sample tasks for today.</li> }
+        </ol>
+        <h2 class="col-title demo-goals">Goals in the sample data</h2>
         <ul class="rows">
           @for (g of d.goals; track g.goal_id) {
             <li><div class="r-main"><div class="r-title">{{ g.title }}</div><div class="r-meta">{{ g.units_done }} of {{ g.total_units }} done, {{ g.days_left }} days left</div></div>

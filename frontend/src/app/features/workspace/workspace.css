@@ -9,6 +9,11 @@
 .col + .col { border-left: 1px solid var(--rule); }
 .col.today { padding-left: 0; }
 .col:last-child { padding-right: 0; }
+.col.demo .muted { margin-bottom: 18px; }
+.col.demo .timeline { margin: 10px 0 0; }
+.col.demo .timeline li { grid-template-columns: 52px 1fr; }
+.col.demo .timeline li.none { display: block; color: var(--pencil); font-size: 13.5px; }
+.demo-goals { margin-top: 28px; }
 .col.demo { max-width: 1100px; margin: 0 auto; padding: 18px 0 0; border-top: 1px solid var(--rule); }
 .col-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .col-title { font: 500 21px/1.2 var(--serif); }

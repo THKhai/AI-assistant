@@ -133,6 +133,21 @@ class GoalService:
             s.refresh(row)
             return _to_dict(row)
 
+    def reschedule_task(self, user_id: int, task_id: int, start_at: datetime, est_minutes: int) -> dict:
+        """Move a pending task to a new start (evening check-in: unfinished today → tomorrow)."""
+        with Session(get_engine()) as s:
+            row = self._task(s, user_id, task_id)
+            if row.status != "pending":
+                raise InvalidStateError(f"task {task_id} is {row.status}, only a pending task can move")
+            row.start_at = start_at
+            row.est_minutes = est_minutes
+            row.reminded_at = None
+            row.updated_at = datetime.utcnow()
+            s.add(row)
+            s.commit()
+            s.refresh(row)
+            return _to_dict(row)
+
     @staticmethod
     def _shift_later_tasks(s: Session, user_id: int, task: GoalTask, minutes: int) -> None:
         """Push today's later pending tasks back by the same minutes (plan sentence 2)."""

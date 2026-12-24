@@ -18,7 +18,7 @@ export interface Card {
 
 export type PaceStatus = 'done' | 'on_track' | 'behind' | 'overdue';
 export interface GoalPace { goal_id: number; title: string; units_done: number; total_units: number; days_left: number; status: PaceStatus; }
-export interface Task { id: number; title: string; status: 'pending' | 'running' | 'done'; est_minutes: number; extended_minutes: number; }
+export interface Task { id: number; title: string; status: 'pending' | 'running' | 'done'; est_minutes: number; extended_minutes: number; start_at?: string | null; }
 export interface Briefing { goals: GoalPace[]; tasks: Task[]; }
 
 export interface AdminUser { username: string; role: Role; status: string; deleted: number; created_at: string | null; }

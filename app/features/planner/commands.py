@@ -4,9 +4,9 @@ Handlers are sync and run off the event loop via the bus.
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.bus import Command, Context
 from app.features.planner import board
@@ -36,9 +36,12 @@ class PlannerOverview(Command):
     pass
 
 
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]   # "   " → 422
+
+
 class AddPlanItem(Command):
     level: Literal["month", "week"]
-    title: str = Field(min_length=1, max_length=200)
+    title: Title
 
 
 class SetPlanItem(Command):

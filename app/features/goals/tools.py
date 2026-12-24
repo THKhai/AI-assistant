@@ -146,6 +146,10 @@ def extend_task(user_id: int, task_id: int, data: ExtendTaskIn) -> TaskOut:
     return TaskOut.model_validate(services.goals.extend_task(user_id, task_id, data.minutes))
 
 
+def reschedule_task(user_id: int, task_id: int, start_at: datetime, est_minutes: int) -> TaskOut:
+    return TaskOut.model_validate(services.goals.reschedule_task(user_id, task_id, start_at, est_minutes))
+
+
 def mark_done(user_id: int, task_id: int) -> TaskOut:
     return TaskOut.model_validate(services.goals.mark_done(user_id, task_id))
 

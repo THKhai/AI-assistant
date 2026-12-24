@@ -165,12 +165,23 @@ class Coach:
         added = board.add_items(self.user_id, "week", board.week_key(self.today), parse_items(text))
         return _saved("this week", [i["title"] for i in added])
 
-    def _create(self, tasks, day: date) -> list[str]:
+    def _create(self, tasks, day: date, movable: dict[str, dict] | None = None) -> list[str]:
+        """Put tasks on `day`. A title already on that day is skipped (a second /done adds nothing);
+        a title in `movable` (today's unfinished tasks) is moved there instead of copied."""
         now = datetime.now()
+        taken = {t["title"].casefold() for t in board.tasks_on(self.user_id, day)}
+        movable = movable or {}
         lines = []
         for title, minutes, start in tasks:
+            key = title.casefold()
+            if key in taken:
+                continue
+            taken.add(key)
             at = datetime.combine(day, start) if start else (now if day == now.date() else datetime.combine(day, time(9, 0)))
-            goal_tools.create_task(self.user_id, goal_tools.CreateTaskIn(title=title, est_minutes=minutes, start_at=at))
+            if key in movable:
+                goal_tools.reschedule_task(self.user_id, movable.pop(key)["id"], at, minutes)
+            else:
+                goal_tools.create_task(self.user_id, goal_tools.CreateTaskIn(title=title, est_minutes=minutes, start_at=at))
             lines.append(f"{start.strftime('%H:%M') + ' ' if start else ''}{title} ({minutes} min)")
         return lines
 
@@ -185,7 +196,8 @@ class Coach:
             if t["status"] != "done" and t["title"].casefold() in wanted:
                 goal_tools.mark_done(self.user_id, t["id"])
                 marked.append(t["title"])
-        moved = self._create(tomorrow, self.today + timedelta(days=1))
+        unfinished = {t["title"].casefold(): t for t in board.tasks_on(self.user_id, self.today) if t["status"] == "pending"}
+        moved = self._create(tomorrow, self.today + timedelta(days=1), movable=unfinished)
         lines = [f"✅ {t}" for t in marked] + [f"→ tomorrow: {t}" for t in moved]
         if not lines:
             return {"message": "Check-in saved. Nothing changed on the board.", "saved": 0}

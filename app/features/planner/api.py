@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.features.planner import board
 from app.features.planner import commands as c
+from app.features.planner.commands import Title
 from app.features.recall.api import _send, current_caller
 from app.bus import Caller
 
@@ -24,7 +25,7 @@ class ReplyIn(BaseModel):
 
 class ItemIn(BaseModel):
     level: Literal["month", "week"]
-    title: str = Field(min_length=1, max_length=200)
+    title: Title
 
 
 class StatusIn(BaseModel):
