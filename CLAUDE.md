@@ -57,11 +57,10 @@ src/tools/       — pure tools with pydantic in/out (goal_tools.py); called by 
 
 src/bot/         — Telegram interface
   handler.py     — async command/message handlers
-  router.py      — dispatches to modules, holds active sessions
   formatter.py   — Telegram Markdown helpers
 
 src/modules/     — one file per use case
-  planner.py     — planning coach (monthly/weekly/daily/evening sessions)
+  (planner moved to app/features/planner/: coach.py chat → JSON → board.py plan_items/goal_tasks)
 
 src/web/
   app.py         — FastAPI app: routes use Depends(get_*_service) for DI
@@ -82,7 +81,7 @@ data/
 **Adding a new module** (e.g., journaling):
 1. Create `src/modules/journal.py`
 2. Add handler functions in `src/bot/handler.py`
-3. Register commands in `src/bot/router.py`
+3. Register commands in `app/bootstrap.py` (bus) and `build_app` in `src/bot/handler.py`
 4. Add API routes in `src/web/app.py` — inject services via `Depends(get_*_service)`
 5. If new DB tables: add model to `src/core/models.py` + new service file in `src/core/services/`
 6. Do NOT add domain functions to `db.py` — they belong in a service class
@@ -120,7 +119,7 @@ QDRANT_URL=http://localhost:6333
 - **DeepSeek needs `OpenAILike`** — `llama_index.llms.openai.OpenAI` rejects `deepseek-chat` as an unknown model. Use `llama_index.llms.openai_like.OpenAILike` with `is_chat_model=True, context_window=65536`.
 - **Scoop Python conflict** — `python` points to a broken install; `python311` is the working one.
 - **Telegram Markdown** — use `parse_mode="Markdown"` on all replies; escape special chars if needed.
-- **Session state** — active sessions are in-memory in `src/bot/router.py`. Restarting the bot clears them.
+- **Session state** — planning chats are in-memory in `app/features/planner/commands.py` (`_sessions`, one per user, shared by Telegram and web). Restarting clears unfinished chats; saved plans live in the DB.
 
 ## Logs
 
