@@ -1,9 +1,12 @@
 services:
 
   # ── AI web UI ─────────────────────────────────────────────
+  # Web UI + Telegram bot + reminder tick in ONE process / event loop (S4).
+  # One session store, one cache, one Chroma client, embedding model loaded once.
   ai-web:
     build: .
     restart: unless-stopped
+    command: ["python", "main.py", "both"]
     env_file: .env
     environment:
       - ENVIRONMENT=prod
@@ -25,26 +28,6 @@ services:
       start_period: 20s
     networks:
       - internal
-
-  # ── Telegram bot ──────────────────────────────────────────
-  bot:
-    build: .
-    restart: unless-stopped
-    command: ["python", "main.py", "bot"]
-    env_file: .env
-    environment:
-      - TZ=Asia/Ho_Chi_Minh
-    volumes:
-      - ./data/sqlite:/app/data/sqlite
-      - ./data/chroma_db:/app/data/chroma_db
-      - ./data/raw:/app/data/raw
-      - ./data/logs:/app/data/logs
-      - hf-cache:/root/.cache/huggingface
-    networks:
-      - internal
-    depends_on:
-      ai-web:
-        condition: service_healthy
 
   # ── Cloudflare Tunnel ─────────────────────────────────────
   # Quick tunnel (random *.trycloudflare.com URL, no domain/token needed):

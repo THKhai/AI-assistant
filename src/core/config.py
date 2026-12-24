@@ -16,6 +16,8 @@ ALLOWED_USER_ID = int(os.getenv("ALLOWED_USER_ID", "0"))
 # Empty = reminders off. shortcut: one Telegram user only (v1 scope); move to a users.telegram_chat_id column for multi-user (v2).
 BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "")
 EVENING_HOUR = int(os.getenv("EVENING_HOUR", "21"))   # local time of the evening pace check
+# S4: `main.py both` (Docker default) runs the bot inside the web process; `main.py web` alone does not.
+RUN_BOT_IN_WEB = False
 
 VECTOR_BACKEND = os.getenv("VECTOR_BACKEND", "chroma")
 CHROMA_PATH = str(BASE_DIR / "data" / "chroma_db")

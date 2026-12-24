@@ -13,8 +13,3 @@ services:
       - ENVIRONMENT=dev
     ports:
       - "127.0.0.1:8000:8000"
-
-  bot:
-    env_file: [.env, .env.dev]
-    environment:
-      - ENVIRONMENT=dev

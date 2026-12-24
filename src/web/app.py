@@ -764,3 +764,18 @@ async def _demo_reset_loop():
 async def _start_demo_reset():
     if config.DEMO_ENABLED:
         asyncio.create_task(_demo_reset_loop())
+
+
+@app.on_event("startup")
+async def _start_bot():
+    if config.RUN_BOT_IN_WEB:
+        from src.bot import embedded
+        app.state.bot = await embedded.start()
+
+
+@app.on_event("shutdown")
+async def _stop_bot():
+    if getattr(app.state, "bot", None) is not None:
+        from src.bot import embedded
+        await embedded.stop(app.state.bot)
+        app.state.bot = None

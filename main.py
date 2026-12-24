@@ -71,11 +71,10 @@ def run_ask(question: str):
 
 
 def run_both():
-    import threading
-    log.info("starting Telegram bot + web UI in parallel")
-    bot_thread = threading.Thread(target=run_bot, daemon=True, name="telegram-bot")
-    bot_thread.start()
-    run_web()  # blocks main thread; bot thread dies when web exits
+    from src.core import config
+    log.info("starting web UI + Telegram bot in one process, one event loop (S4)")
+    config.RUN_BOT_IN_WEB = True
+    run_web()
 
 
 def run_migrate():
