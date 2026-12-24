@@ -1,0 +1,67 @@
+<div class="page"><div class="page-inner">
+  <header class="page-header">
+    <h1 class="headline">Recall</h1>
+    <p>Try to answer before you turn the card. Your grade decides when it comes back.</p>
+  </header>
+
+  @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}</div> }
+
+  @if (!loaded()) {
+    <p class="empty">Loading…</p>
+  } @else if (due()[0]; as c) {
+    <div class="deck-meta">
+      <span><b>{{ due().length }}</b>due now</span>
+      @if (c.repetitions) { <span><b>{{ c.repetitions }}</b>times remembered</span> } @else { <span>First time for this card</span> }
+    </div>
+    <div class="stage">
+      <div class="index-card" [class.flipped]="flipped()" role="button" tabindex="0"
+           [attr.aria-label]="flipped() ? 'Answer shown' : 'Show the answer'"
+           (click)="flip()" (keydown.space)="$event.preventDefault(); flip()" (keydown.enter)="flip()">
+        <div class="face front">
+          <div class="f-head"><span>Question</span><span>{{ due().length }} left</span></div>
+          <div class="f-body"><span>{{ c.question }}</span></div>
+          <div class="f-foot">Answer in your head, then turn the card</div>
+        </div>
+        <div class="face back">
+          <div class="f-head"><span>Answer</span><span>{{ due().length }} left</span></div>
+          <div class="f-body"><span>{{ c.answer }}</span></div>
+          <div class="f-foot">How well did you remember it?</div>
+        </div>
+      </div>
+    </div>
+    @if (!flipped()) {
+      <p class="reveal-hint">Click the card or press Space to turn it.</p>
+    } @else {
+      <div class="grades">
+        @for (g of grades; track g.key; let first = $first) {
+          @if (first) {
+            <button #firstGrade class="btn btn-outline" type="button" (click)="grade(c, g.key)">{{ g.label }}<small>{{ days(nextInterval(c, g.value)) }}</small></button>
+          } @else {
+            <button class="btn btn-outline" type="button" (click)="grade(c, g.key)">{{ g.label }}<small>{{ days(nextInterval(c, g.value)) }}</small></button>
+          }
+        }
+      </div>
+    }
+  } @else {
+    <p class="empty"><b>Nothing due right now.</b>
+      @if (scheduled()) { {{ scheduled() }} card{{ scheduled() > 1 ? 's are' : ' is' }} scheduled. They come back here, and on Telegram, when due. }
+      @else { Save a note in <a routerLink="/notes">Notes</a>, press "Make cards", then keep the drafts you like. }
+    </p>
+  }
+
+  @if (drafts().length) {
+    <h2 class="sub-head drafts-head">Drafts to check</h2>
+    @for (d of drafts(); track d.card.id) {
+      <div class="draft">
+        <label class="sr" [for]="'dq-' + d.card.id">Question</label>
+        <input class="text-field" [id]="'dq-' + d.card.id" [(ngModel)]="d.question" [name]="'dq-' + d.card.id">
+        <label class="sr" [for]="'da-' + d.card.id">Answer</label>
+        <input class="text-field" [id]="'da-' + d.card.id" [(ngModel)]="d.answer" [name]="'da-' + d.card.id">
+        <div class="d-actions">
+          <button class="btn btn-ghost btn-sm" type="button" (click)="discard(d)">Discard</button>
+          <button class="btn btn-primary btn-sm" type="button" (click)="keep(d)">Keep card</button>
+        </div>
+      </div>
+    }
+  }
+</div></div>

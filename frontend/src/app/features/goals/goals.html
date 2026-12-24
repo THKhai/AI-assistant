@@ -1,0 +1,47 @@
+<div class="page"><div class="page-inner">
+  <header class="page-header">
+    <h1 class="headline">Goals &amp; pace</h1>
+    <p>Today's tasks and whether each goal is on track for its deadline.</p>
+  </header>
+  @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}</div> }
+
+  @if (failed()) {
+    <p class="empty">Could not load your goals. Reload the page to try again.</p>
+  } @else if (briefing(); as b) {
+    <h2 class="sub-head">Today</h2>
+    @if (b.tasks.length) {
+      <ul class="rows">
+        @for (t of b.tasks; track t.id) {
+          <li>
+            <div class="r-main"><div class="r-title">{{ t.title }}</div>
+              <div class="r-meta">{{ t.est_minutes + t.extended_minutes }} min, {{ t.status }}</div></div>
+            <div class="r-side">
+              <button class="btn btn-sm" [class.btn-primary]="t.status === 'running'" [class.btn-outline]="t.status !== 'running'" type="button" (click)="act(t)">
+                {{ t.status === 'running' ? 'Mark done' : 'Start' }}</button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="empty"><b>Nothing planned today.</b> {{ session.isAdmin() ? 'Start a daily plan to add tasks.' : 'Tasks you plan for today show up here.' }}</p>
+    }
+
+    <h2 class="sub-head">Goals</h2>
+    @if (b.goals.length) {
+      <ul class="rows">
+        @for (g of b.goals; track g.goal_id) {
+          <li>
+            <div class="r-main"><div class="r-title">{{ g.title }}</div>
+              <div class="r-meta">{{ g.units_done }} of {{ g.total_units }} done, {{ g.days_left }} day{{ g.days_left === 1 ? '' : 's' }} left</div></div>
+            <div class="r-side">
+              <div class="pace" [class.behind]="late(g)" role="img" [attr.aria-label]="pct(g) + '% done'"><i [style.width.%]="pct(g)"></i></div>
+              <span class="badge" [class.badge-deleted]="late(g)" [class.badge-active]="!late(g)">{{ label(g) }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="empty"><b>No goals yet.</b> Goals with a deadline show their pace here.</p>
+    }
+  } @else { <p class="empty">Loading…</p> }
+</div></div>

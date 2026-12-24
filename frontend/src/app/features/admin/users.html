@@ -1,0 +1,42 @@
+<div class="page"><div class="page-inner">
+  <header class="page-header"><h1 class="headline">Users</h1><p>Approve sign-ups, change roles, remove access.</p></header>
+  @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}</div> }
+  @if (users(); as list) {
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+          @for (u of list; track u.username) {
+            <tr>
+              <td>{{ u.username }}</td>
+              <td>
+                <label class="sr" [for]="'role-' + u.username">Role for {{ u.username }}</label>
+                <select class="text-field" [id]="'role-' + u.username" (change)="pick(u, $any($event.target).value)">
+                  @for (r of roles; track r) { <option [value]="r" [selected]="u.role === r">{{ r }}</option> }
+                  @if (u.role === 'demo') { <option value="demo" selected>demo</option> }
+                </select>
+              </td>
+              <td>
+                @if (u.deleted) { <span class="badge badge-deleted">deleted</span> }
+                @else if (u.status === 'approved') { <span class="badge badge-active">active</span> }
+                @else { <span class="badge badge-pending">{{ u.status }}</span> }
+              </td>
+              <td class="date">{{ u.created_at?.slice(0, 10) || '—' }}</td>
+              <td><div class="actions">
+                @if (u.status === 'pending') {
+                  <button class="btn btn-success btn-sm" type="button" (click)="run(u, 'approve', 'approved')">Approve</button>
+                  <button class="btn btn-danger btn-sm" type="button" (click)="run(u, 'reject', 'rejected')">Reject</button>
+                }
+                <button class="btn btn-outline btn-sm" type="button" (click)="run(u, 'role', 'role saved')">Save role</button>
+                @if (u.username !== session.me()?.username) {
+                  @if (u.deleted) { <button class="btn btn-success btn-sm" type="button" (click)="run(u, 'restore', 'restored')">Restore</button> }
+                  @else { <button class="btn btn-danger btn-sm" type="button" (click)="run(u, 'delete', 'deleted')">Delete</button> }
+                }
+              </div></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else { <p class="empty">Loading…</p> }
+</div></div>

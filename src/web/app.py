@@ -652,9 +652,18 @@ def gendb(_: dict = Depends(require_api_role("admin"))):
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+SPA_DIR = STATIC_DIR / "app"          # Angular build output (frontend/ → npm run build)
+
+
+def _index_file() -> Path:
+    # shortcut: falls back to the old single-file UI when the Angular build is missing; drop it once Docker builds frontend/
+    spa = SPA_DIR / "index.html"
+    return spa if spa.is_file() else STATIC_DIR / "index.html"
+
+
 @app.get("/")
 def index(_: str = Depends(require_auth)):
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(str(_index_file()))
 
 
 # ── Login page HTML ──
@@ -811,3 +820,18 @@ async def _stop_bot():
         from src.bot import embedded
         await embedded.stop(app.state.bot)
         app.state.bot = None
+
+
+# ── Angular app: built files and client-side routes (/notes, /recall, …). Keep this route LAST. ──
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str, _: str = Depends(require_auth)):
+    if path.startswith(("api/", "static/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    root = SPA_DIR.resolve()
+    target = (root / path).resolve()
+    if target.is_file() and root in target.parents:   # main-*.js, chunk-*.js, favicon.ico
+        return FileResponse(str(target))
+    if "." in path.rsplit("/", 1)[-1]:                 # a missing asset is a 404, not the app shell
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(str(_index_file()))

@@ -1,0 +1,43 @@
+<div class="messages" #scroller aria-live="polite">
+  @if (!messages().length && intro.title) {
+    <section class="welcome">
+      <h1 class="headline">{{ intro.title }}</h1>
+      <p>{{ intro.text(session.isDemo()) }}</p>
+    </section>
+  }
+  @for (m of messages(); track $index) {
+    @if (m.role === 'user') {
+      <div class="row user"><div class="msg user">{{ m.text }}</div></div>
+    } @else {
+      <div class="row">
+        <span class="bot-mark"><app-icon name="auto_stories" /></span>
+        <div class="msg" [class.error]="m.role === 'error'">
+          <div [innerHTML]="m.text | richText"></div>
+          @if (m.sources?.length) {
+            <ul class="sources" aria-label="Sources">
+              @for (s of m.sources; track s.n) {
+                <li><b>{{ s.n }}</b>{{ s.title }}@if (s.page) {<span>p. {{ s.page }}</span>}</li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    }
+  }
+  @if (busy()) {
+    <div class="row"><span class="bot-mark"><app-icon name="auto_stories" /></span>
+      <div class="typing-dots" aria-label="Thinking"><span></span><span></span><span></span></div></div>
+  }
+</div>
+
+<form class="input-wrap" (submit)="$event.preventDefault(); send()">
+  <div class="input-bar">
+    <label class="sr" for="msg-input">Message</label>
+    <textarea id="msg-input" #box rows="1" [placeholder]="mode === 'ask' ? 'Ask your notes' : 'Write a message'"
+              [value]="draft()" (input)="draft.set(box.value)" (keydown)="onKey($event)" [disabled]="busy()"></textarea>
+    <button class="btn btn-primary send-btn" type="submit" [disabled]="busy() || !draft().trim()" aria-label="Send">
+      <app-icon name="arrow_upward" />
+    </button>
+  </div>
+  <div class="input-hint">Enter sends. Shift+Enter adds a line.</div>
+</form>

@@ -1,3 +1,13 @@
+# Stage 1: build the Angular UI (frontend/) into static files.
+FROM node:24-alpine AS ui
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+# angular.json writes to ../src/web/static/app
+RUN mkdir -p /src/web/static && npm run build
+
+# Stage 2: the Python app.
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -15,6 +25,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+COPY --from=ui /src/web/static/app ./src/web/static/app
 
 # Ensure runtime data directories exist (volumes will overlay these at runtime)
 RUN mkdir -p data/sqlite data/chroma_db data/raw data/logs

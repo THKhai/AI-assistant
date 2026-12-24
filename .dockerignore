@@ -25,3 +25,8 @@ claude/
 README.md
 PROJECT.md
 RULES.md
+
+# Angular: installed and built inside the image
+frontend/node_modules/
+frontend/.angular/
+src/web/static/app/

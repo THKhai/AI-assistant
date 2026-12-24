@@ -1,0 +1,46 @@
+<div class="overlay" [class.show]="menuOpen()" (click)="menuOpen.set(false)"></div>
+
+<aside class="sidebar" [class.open]="menuOpen()" aria-label="Main navigation">
+  <a class="brand" routerLink="/">
+    <span class="mark"><app-icon name="auto_stories" /></span>
+    <span>
+      <span class="name">Assistant</span>
+      <span class="status"><span class="live-dot"></span>Notes, recall, plans</span>
+    </span>
+  </a>
+
+  @for (group of groups(); track group.label) {
+    <nav class="section" [attr.aria-label]="group.label">
+      <div class="section-label">{{ group.label }}</div>
+      @for (item of group.items; track item.path) {
+        <a class="nav-btn" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <app-icon [name]="item.icon" /><span class="nav-text">{{ item.label }}</span>
+          @if (item.badge === 'due' && session.dueCount()) {
+            <span class="nav-count" [attr.aria-label]="session.dueCount() + ' cards due'">{{ session.dueCount() }}</span>
+          }
+        </a>
+      }
+    </nav>
+  }
+
+  <div class="sidebar-bottom">
+    <div class="user-badge">
+      <span class="avatar">{{ (session.me()?.username ?? '?').slice(0, 1) }}</span>
+      <span class="u-info">
+        <span class="u-name">{{ session.me()?.username ?? 'Loading…' }}</span>
+        <span class="u-role">{{ session.me()?.role ?? '' }}</span>
+      </span>
+    </div>
+    <form action="/logout" method="post">
+      <button type="submit" class="nav-btn"><app-icon name="logout" /><span class="nav-text">Sign out</span></button>
+    </form>
+  </div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <button class="menu-toggle" type="button" (click)="menuOpen.set(true)" aria-label="Open menu"><app-icon name="menu" /></button>
+    <div class="title"><app-icon [name]="pageIcon()" /><span>{{ pageTitle() }}</span></div>
+  </header>
+  <router-outlet />
+</main>

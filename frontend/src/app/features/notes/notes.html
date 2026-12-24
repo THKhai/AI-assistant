@@ -1,0 +1,45 @@
+<div class="page"><div class="page-inner">
+  <header class="page-header">
+    <h1 class="headline">Notes</h1>
+    <p>Everything you save here can be searched in "Ask my notes" and turned into recall cards.</p>
+  </header>
+
+  @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}
+    @if (a.text.includes('Recall')) { <a routerLink="/recall">Open Recall</a> }</div> }
+
+  <form class="composer" #f="ngForm" (ngSubmit)="save()">
+    <label class="sr" for="note-title">Title</label>
+    <input class="title-input" id="note-title" name="title" placeholder="Title" maxlength="200" required [(ngModel)]="title">
+    <label class="sr" for="note-text">Note</label>
+    <textarea class="text-field" id="note-text" name="text" placeholder="Paste or write what you want to remember." required [(ngModel)]="text"></textarea>
+    <div class="composer-foot">
+      <label class="sr" for="note-tags">Tags</label>
+      <input class="text-field" id="note-tags" name="tags" placeholder="Tags, comma separated (optional)" [(ngModel)]="tags">
+      <button class="btn btn-primary" type="submit" [disabled]="saving() || f.invalid"><app-icon name="bookmark_add" />{{ saving() ? 'Saving…' : 'Save note' }}</button>
+    </div>
+  </form>
+
+  <h2 class="sub-head">Library</h2>
+  @if (loadError()) {
+    <p class="empty">Could not load your notes. Reload the page to try again.</p>
+  } @else if (notes(); as list) {
+    @if (!list.length) {
+      <p class="empty"><b>No notes yet.</b> Save your first one above, then ask about it.</p>
+    } @else {
+      <ul class="rows">
+        @for (n of list; track n.id) {
+          <li>
+            <div class="r-main">
+              <div class="r-title">{{ n.title }}</div>
+              <div class="r-meta">{{ meta(n) }}</div>
+            </div>
+            <div class="r-side">
+              <button class="btn btn-outline btn-sm" type="button" (click)="makeCards(n)" [disabled]="writing() !== null">
+                <app-icon name="style" />{{ writing() === n.id ? 'Writing cards…' : 'Make cards' }}</button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  } @else { <p class="empty">Loading…</p> }
+</div></div>

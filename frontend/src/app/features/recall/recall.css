@@ -1,0 +1,38 @@
+/* The index card is the one bold thing in the app. */
+.deck-meta { display: flex; gap: 20px; flex-wrap: wrap; color: var(--graphite); font-size: 14px; margin-bottom: 22px; }
+.deck-meta b { color: var(--paper); font: 500 22px/1 var(--serif); margin-right: 6px; }
+.stage { perspective: 1400px; margin: 0 auto 22px; max-width: 560px; }
+.index-card { position: relative; min-height: 300px; cursor: pointer; transform-style: preserve-3d; transition: transform .55s var(--ease); }
+.index-card.flipped { transform: rotateY(180deg); }
+.face {
+  position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  padding: 26px 30px 24px; border-radius: 6px; color: #23282b; display: flex; flex-direction: column;
+  background:
+    linear-gradient(var(--red-line), var(--red-line)) 0 58px / 100% 1.5px no-repeat,
+    repeating-linear-gradient(transparent 0 31px, var(--blue-line) 31px 32px) 0 58px / 100% calc(100% - 58px) no-repeat,
+    #f3eee2;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 18px 40px -18px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .35);
+}
+.face.back { transform: rotateY(180deg); }
+.f-head { height: 32px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: #6c7275; }
+.f-body {
+  flex: 1; display: grid; place-items: start center; align-content: start; padding: 32px 4px 0; text-align: center;
+  font: 400 clamp(21px, 3vw, 25px)/32px var(--serif); text-wrap: balance;
+}
+.f-body > span { display: block; transform: translateY(10px); } /* sit the words on the ruled lines */
+.back .f-body { font-style: italic; }
+.f-foot { font-size: 12.5px; color: #6c7275; text-align: center; }
+.reveal-hint { text-align: center; color: var(--pencil); font-size: 13px; }
+.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 560px; margin: 0 auto; }
+.grades .btn { flex-direction: column; gap: 2px; min-height: 56px; }
+.grades .btn small { font-size: 12px; font-weight: 400; color: var(--pencil); }
+
+.drafts-head { margin-top: 44px; }
+.draft { padding: 16px 0; border-bottom: 1px solid var(--rule); display: grid; gap: 8px; }
+.drafts-head + .draft { border-top: 1px solid var(--rule); }
+.draft .text-field { font-size: 14px; padding: 8px 10px; }
+.d-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.empty a { color: var(--paper); }
+
+@media (max-width: 760px) { .grades { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .index-card { transition: none; } }

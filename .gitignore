@@ -20,3 +20,6 @@ PROJECT.md
 CLAUDE.md
 # graphify knowledge-graph output (local only)
 graphify-out/
+
+# Angular build output (built from frontend/)
+src/web/static/app/

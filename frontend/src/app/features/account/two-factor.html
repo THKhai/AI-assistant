@@ -1,0 +1,32 @@
+<div class="page"><div class="page-inner">
+  <header class="page-header"><h1 class="headline">Two-factor sign-in</h1><p>Ask for a code from your phone after the password.</p></header>
+  <div class="card">
+    @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}</div> }
+    @if (enabled() === null) {
+      <p class="muted">Loading…</p>
+    } @else if (enabled()) {
+      <p class="ok-text"><app-icon name="verified_user" />Two-factor sign-in is on.</p>
+      <form (ngSubmit)="disable()">
+        <div class="form-group">
+          <label class="label" for="totp-pw">Current password, to turn it off</label>
+          <input class="text-field" type="password" id="totp-pw" name="pw" autocomplete="current-password" required [(ngModel)]="password">
+        </div>
+        <button class="btn btn-danger" type="submit">Turn off two-factor</button>
+      </form>
+    } @else if (!secret()) {
+      <p class="muted">Add a second step to sign-in with Google Authenticator, Authy, or any code app.</p>
+      <button class="btn btn-primary" type="button" (click)="setup()">Set up two-factor</button>
+    } @else {
+      <p class="muted">Scan this with your code app.</p>
+      <div class="qr" #qr></div>
+      <p class="muted">Or type this key: <span class="secret-key">{{ secret() }}</span></p>
+      <form (ngSubmit)="enable()">
+        <div class="form-group">
+          <label class="label" for="totp-code">6-digit code</label>
+          <input class="text-field code-input" id="totp-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" [(ngModel)]="code">
+        </div>
+        <button class="btn btn-success" type="submit">Verify and turn on</button>
+      </form>
+    }
+  </div>
+</div></div>
