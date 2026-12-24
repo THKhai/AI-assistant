@@ -22,11 +22,21 @@ async def start() -> Application | None:
         return None
     from src.bot.handler import build_app
     app = build_app()
-    await app.initialize()
-    if app.post_init:
-        await app.post_init(app)
-    await app.start()
-    await app.updater.start_polling(drop_pending_updates=True)
+    try:
+        await app.initialize()
+        if app.post_init:
+            await app.post_init(app)
+        await app.start()
+        await app.updater.start_polling(drop_pending_updates=True)
+    except Exception as e:
+        # A dead bot (revoked token, no network) must not take the web UI down with it.
+        # Log only the type: telegram's InvalidToken message contains the token itself.
+        log.error("bot not started (web keeps running): %s", type(e).__name__)
+        try:
+            await stop(app)
+        except Exception:
+            pass
+        return None
     log.info("Telegram bot polling inside the web process")
     return app
 

@@ -33,12 +33,9 @@ jobs:
             sh -c "pip install --no-cache-dir -q pytest==8.3.5 && python -m pytest -q"
 
       - name: Rebuild and restart containers
-        run: |
-          PROFILES=""
-          if grep -qE '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env 2>/dev/null; then
-            PROFILES="--profile tunnel"
-          fi
-          docker compose $PROFILES up -d --build --remove-orphans
+        # Public traffic: homelab infra tunnel (*.kaitr.dev) -> Traefik -> ai-web (labels in docker-compose.yml).
+        # The old per-project cloudflared (profile "tunnel") is not started; --remove-orphans drops it.
+        run: docker compose up -d --build --remove-orphans
 
       - name: Health check
         run: |
