@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from telegram.error import BadRequest
 from telegram import Update
@@ -38,9 +39,15 @@ async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, pro
         return                                   # same as the old _guard: ignore strangers silently (bus logged it)
     text = _render(result)
     try:
-        await update.message.reply_text(text, parse_mode="Markdown")
+        await update.message.reply_text(tg_markdown(text), parse_mode="Markdown")
     except BadRequest:                         # LLM text with a stray * or _ is not valid Markdown: send it plain
         await update.message.reply_text(text)
+
+
+def tg_markdown(text: str) -> str:
+    """Telegram's legacy Markdown italicises QC_test_B; escape underscores inside words (titles, snake_case),
+    keep _italic_ that has spaces around it."""
+    return re.sub(r"(?<=[^\W_])_(?=[^\W_])", r"\_", text)
 
 
 def _render(result) -> str:

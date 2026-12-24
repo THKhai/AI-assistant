@@ -83,3 +83,9 @@ def test_owner_gets_progress_then_answer(bot_ctx, monkeypatch):
     asyncio.run(handler.cmd_ask(fake_update(OWNER, replies), ctx))
     assert replies == ["Searching...", answering.NOT_FOUND]
     assert seen == [(OWNER, "personal", "what is RAG")]   # no BOT_OWNER_USERNAME → Telegram id (shortcut)
+
+
+def test_tg_markdown_keeps_underscores_inside_words():
+    assert handler.tg_markdown("Saved: QC_test_B and snake_case_name") == r"Saved: QC\_test\_B and snake\_case\_name"
+    assert handler.tg_markdown("_Send /done when ready._") == "_Send /done when ready._"
+    assert handler.tg_markdown("*bold* stays") == "*bold* stays"
