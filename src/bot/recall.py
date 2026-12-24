@@ -1,0 +1,65 @@
+"""K3 recall over Telegram: the 60 s tick asks one due card; buttons show the answer, then grade it.
+
+Flow: question + [Xem đáp án] → question + answer + [Quên][Khó][Được][Dễ] → SM-2 → next due date.
+"""
+from __future__ import annotations
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import ContextTypes
+
+from app.bootstrap import get_bus
+from app.bus import Caller
+from app.features.goals.service import InvalidStateError, NotFoundError
+from app.features.recall.commands import GetCard, GradeCard, NextDueCard
+from src.core import config
+
+PATTERN = r"^card:\d+:(show|again|hard|good|easy)$"
+GRADE_LABELS = (("again", "Quên"), ("hard", "Khó"), ("good", "Được"), ("easy", "Dễ"))
+
+
+def show_keyboard(card_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton("Xem đáp án", callback_data=f"card:{card_id}:show")]])
+
+
+def grade_keyboard(card_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"card:{card_id}:{g}")
+                                  for g, label in GRADE_LABELS]])
+
+
+def awake(hour: int) -> bool:
+    return config.RECALL_START_HOUR <= hour < config.RECALL_END_HOUR
+
+
+async def send_due(bot, chat_id: int, uid: int, hour_local: int) -> int:
+    """Tick step: ask at most one due card (outside quiet hours). Returns messages sent."""
+    if not awake(hour_local):
+        return 0
+    card = await get_bus().dispatch(NextDueCard(), Caller(uid, "admin"))
+    if card is None:
+        return 0
+    await bot.send_message(chat_id, f"🧠 Ôn bài: {card.question}", reply_markup=show_keyboard(card.id))
+    return 1
+
+
+async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.bot.scheduler import owner_id
+    import asyncio
+    q = update.callback_query
+    await q.answer()
+    if update.effective_user.id != config.ALLOWED_USER_ID:
+        return
+    uid = await asyncio.to_thread(owner_id)
+    if uid is None:
+        return
+    _, card_id, action = q.data.split(":")
+    me = Caller(uid, "admin")
+    try:
+        if action == "show":
+            card = await get_bus().dispatch(GetCard(card_id=int(card_id)), me)
+            await q.edit_message_text(f"🧠 {card.question}\n\n💡 {card.answer}", reply_markup=grade_keyboard(card.id))
+            return
+        card = await get_bus().dispatch(GradeCard(card_id=int(card_id), grade=action), me)
+        label = dict(GRADE_LABELS)[action]
+        await q.edit_message_text(f"🧠 {card.question}\n\n💡 {card.answer}\n\n{label} → ôn lại sau {card.interval_days} ngày.")
+    except (NotFoundError, InvalidStateError) as exc:
+        await q.edit_message_text(f"Không làm được: {exc}")

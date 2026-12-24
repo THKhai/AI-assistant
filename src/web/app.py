@@ -41,6 +41,8 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)
 # E0.2 butler core: goals / tasks / progress / pace
 from app.features.goals.api import register_error_handlers, router as goals_router  # noqa: E402
 app.include_router(goals_router)
+from app.features.recall.api import router as recall_router  # noqa: E402
+app.include_router(recall_router)
 register_error_handlers(app)
 
 STATIC_DIR = Path(__file__).parent / "static"

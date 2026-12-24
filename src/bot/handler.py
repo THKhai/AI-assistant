@@ -102,6 +102,8 @@ def build_app():
     app.add_handler(CommandHandler("ask", cmd_ask))
     app.add_handler(CommandHandler("ingest", cmd_ingest))
     app.add_handler(CallbackQueryHandler(scheduler.on_reminder_button, pattern=r"^task:\d+:(done|ext\d+)$"))
+    from src.bot import recall
+    app.add_handler(CallbackQueryHandler(recall.on_card_button, pattern=recall.PATTERN))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.add_error_handler(on_error)
     return app

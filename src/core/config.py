@@ -18,6 +18,9 @@ BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "")
 EVENING_HOUR = int(os.getenv("EVENING_HOUR", "21"))   # local time of the evening pace check
 # S4: `main.py both` (Docker default) runs the bot inside the web process; `main.py web` alone does not.
 RUN_BOT_IN_WEB = False
+RECALL_FIRST_DELAY_MINUTES = int(os.getenv("RECALL_FIRST_DELAY_MINUTES", "60"))   # first quiz after a card is approved
+RECALL_START_HOUR = int(os.getenv("RECALL_START_HOUR", "8"))     # local time; no quiz before this hour
+RECALL_END_HOUR = int(os.getenv("RECALL_END_HOUR", "22"))        # ... nor from this hour on
 
 VECTOR_BACKEND = os.getenv("VECTOR_BACKEND", "chroma")
 CHROMA_PATH = str(BASE_DIR / "data" / "chroma_db")

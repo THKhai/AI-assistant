@@ -199,3 +199,39 @@ class NoteChunk(SQLModel, table=True):
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     deleted: int = Field(default=0)
+
+
+class Card(SQLModel, table=True):
+    """K3: a flashcard with its SM-2 state. Migration 012."""
+    __tablename__ = "cards"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    note_id: Optional[int] = Field(default=None, foreign_key="notes.id")
+    chunk_id: Optional[int] = Field(default=None, foreign_key="note_chunks.id")
+    question: str
+    answer: str
+    status: str = Field(default="draft")         # draft | active | suspended
+    ease: float = Field(default=2.5)
+    interval_days: int = Field(default=0)
+    repetitions: int = Field(default=0)
+    due_at: Optional[datetime] = None
+    sent_at: Optional[datetime] = None
+    last_reviewed_at: Optional[datetime] = None
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)
+
+
+class Review(SQLModel, table=True):
+    """K3: one graded review of a card."""
+    __tablename__ = "reviews"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    card_id: int = Field(foreign_key="cards.id")
+    grade: int
+    reviewed_at: datetime
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)

@@ -52,6 +52,9 @@ async def run_tick(bot, chat_id: int, uid: int, now_utc: datetime, now_local: da
         await asyncio.to_thread(services.goals.mark_reminded, uid, task["id"], now_utc)
         sent += 1
 
+    from src.bot import recall
+    sent += await recall.send_due(bot, chat_id, uid, now_local.hour)
+
     today = now_local.date()
     if now_local.hour >= config.EVENING_HOUR and _last_evening != today:
         _last_evening = today
