@@ -1,7 +1,7 @@
 import asyncio
 import re
 
-from telegram.error import BadRequest
+from telegram.error import BadRequest, NetworkError, TimedOut
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, MessageHandler, ContextTypes, filters
 
@@ -37,11 +37,26 @@ async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, pro
         result = await bus.dispatch(cmd, me)
     except Forbidden:
         return                                   # same as the old _guard: ignore strangers silently (bus logged it)
-    text = _render(result)
-    try:
-        await update.message.reply_text(tg_markdown(text), parse_mode="Markdown")
-    except BadRequest:                         # LLM text with a stray * or _ is not valid Markdown: send it plain
-        await update.message.reply_text(text)
+    await _reply(update.message, _render(result))
+
+
+async def _reply(message, text: str) -> None:
+    """Send with Markdown; plain if Telegram rejects the Markdown. A connect error (nothing was sent) gets one
+    retry after a second (TG-6: TLS drop on the server). TimedOut is not retried: the message may have arrived."""
+    for attempt in (1, 2):
+        try:
+            try:
+                await message.reply_text(tg_markdown(text), parse_mode="Markdown")
+            except BadRequest:                 # LLM text with a stray * or _ is not valid Markdown: send it plain
+                await message.reply_text(text)
+            return
+        except TimedOut:
+            raise
+        except NetworkError:
+            if attempt == 2:
+                raise
+            log.warning("telegram send failed, retrying once", exc_info=True)
+            await asyncio.sleep(1)
 
 
 def tg_markdown(text: str) -> str:

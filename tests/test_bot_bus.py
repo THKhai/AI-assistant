@@ -89,3 +89,29 @@ def test_tg_markdown_keeps_underscores_inside_words():
     assert handler.tg_markdown("Saved: QC_test_B and snake_case_name") == r"Saved: QC\_test\_B and snake\_case\_name"
     assert handler.tg_markdown("_Send /done when ready._") == "_Send /done when ready._"
     assert handler.tg_markdown("*bold* stays") == "*bold* stays"
+
+
+def test_reply_retries_once_on_connect_error_not_on_timeout():
+    from telegram.error import NetworkError, TimedOut
+
+    class Msg:
+        def __init__(self, errors):
+            self.errors, self.sent = list(errors), []
+
+        async def reply_text(self, text, parse_mode=None):
+            if self.errors:
+                raise self.errors.pop(0)
+            self.sent.append(text)
+
+    m = Msg([NetworkError("ConnectError")])
+    asyncio.run(handler._reply(m, "board"))
+    assert m.sent == ["board"]                                   # second try went out
+
+    m = Msg([TimedOut()])
+    with pytest.raises(TimedOut):
+        asyncio.run(handler._reply(m, "board"))
+    assert m.sent == []                                          # no retry: it may have been delivered
+
+    m = Msg([NetworkError("a"), NetworkError("b")])
+    with pytest.raises(NetworkError):
+        asyncio.run(handler._reply(m, "board"))                  # gives up after one retry; on_error replies
