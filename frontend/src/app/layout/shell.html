@@ -13,7 +13,7 @@
     <nav class="section" [attr.aria-label]="group.label">
       <div class="section-label">{{ group.label }}</div>
       @for (item of group.items; track item.path) {
-        <a class="nav-btn" [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <a class="nav-btn" [routerLink]="item.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: item.path === '/' }" ariaCurrentWhenActive="page">
           <app-icon [name]="item.icon" /><span class="nav-text">{{ item.label }}</span>
           @if (item.badge === 'due' && session.dueCount()) {
             <span class="nav-count" [attr.aria-label]="session.dueCount() + ' cards due'">{{ session.dueCount() }}</span>
@@ -44,3 +44,11 @@
   </header>
   <router-outlet />
 </main>
+
+<aside class="companion-pane" [class.open]="companionOpen()" aria-label="Assistant">
+  <button class="sheet-close" type="button" (click)="companionOpen.set(false)" aria-label="Close assistant"><app-icon name="close" /></button>
+  <app-companion />
+</aside>
+<button class="companion-fab" type="button" (click)="companionOpen.set(true)" [attr.aria-expanded]="companionOpen()" aria-label="Talk to the assistant">
+  <app-icon name="smart_toy" />
+</button>

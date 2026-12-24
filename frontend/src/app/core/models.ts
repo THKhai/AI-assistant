@@ -25,3 +25,18 @@ export interface AdminUser { username: string; role: Role; status: string; delet
 
 /** Server message with optional error flag (planner, chat, status, gendb). */
 export interface Reply { message?: string; error?: boolean; detail?: string; session_id?: string; ok?: boolean; }
+
+// ── Planner v2 (/api/planner/*) ──
+export type PlanKind = 'daily' | 'evening' | 'weekly' | 'monthly';
+export interface PlanItem { id: number; level: 'month' | 'week'; period: string; title: string; status: 'open' | 'done' | 'dropped'; }
+export interface BoardTask { id: number; title: string; status: 'pending' | 'running' | 'done'; est_minutes: number; extended_minutes: number; start_at: string | null; }
+export interface Overview {
+  date: string;
+  month: { period: string; items: PlanItem[] };
+  week: { period: string; items: PlanItem[] };
+  today: { tasks: BoardTask[] };
+  tomorrow: { tasks: BoardTask[] };
+  goals: GoalPace[];
+  session: { kind: PlanKind; history: { role: 'user' | 'assistant'; content: string }[] } | null;
+}
+export interface PlanReply { kind: PlanKind | null; message: string; saved?: number; }

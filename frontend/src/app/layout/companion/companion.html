@@ -1,0 +1,70 @@
+<section class="companion" aria-label="Assistant">
+  <div class="speech" aria-live="polite">
+    @if (c.last(); as line) {
+      <div class="bubble" [class.error]="line.role === 'error'" (click)="skip()" title="Click to show the whole reply">
+        <div class="bubble-text" #bubble [innerHTML]="shown() | richText"></div>
+        @if (line.sources?.length && shown() === line.text) {
+          <ul class="sources" aria-label="Sources">
+            @for (s of line.sources; track s.n) { <li><b>{{ s.n }}</b>{{ s.title }}</li> }
+          </ul>
+        }
+      </div>
+    } @else {
+      <div class="bubble quiet">…</div>
+    }
+    @if (c.busy()) { <div class="thinking" aria-label="Thinking"><span></span><span></span><span></span></div> }
+  </div>
+
+  <div class="stage" #stage>
+    <canvas #canvas [hidden]="fallback()" aria-hidden="true"></canvas>
+    @if (fallback()) {
+      <svg class="flat-face" viewBox="0 0 120 120" aria-hidden="true" [attr.data-mood]="c.mood()">
+        <ellipse cx="60" cy="62" rx="50" ry="42" fill="#ece6d8"/>
+        <ellipse cx="60" cy="64" rx="38" ry="25" fill="#10171b"/>
+        <rect class="eye" x="40" y="54" width="9" height="15" rx="4.5" fill="#f4d35e"/>
+        <rect class="eye" x="71" y="54" width="9" height="15" rx="4.5" fill="#f4d35e"/>
+        <rect class="mouth" x="52" y="74" width="16" height="4" rx="2" fill="#f4d35e"/>
+      </svg>
+    }
+  </div>
+
+  <div class="controls">
+    @if (c.mode() === 'plan') {
+      <div class="plan-bar">
+        <span><app-icon name="edit_calendar" />{{ c.planLabel() }}</span>
+        <button class="btn btn-primary btn-sm" type="button" (click)="c.finishPlanning()" [disabled]="c.busy()">Save plan</button>
+      </div>
+    } @else {
+      <div class="chips" role="radiogroup" aria-label="Talk mode">
+        @for (m of modes(); track m.key) {
+          <button type="button" class="chip" role="radio" [attr.aria-checked]="c.mode() === m.key" [class.on]="c.mode() === m.key" (click)="setMode(m.key)">{{ m.label }}</button>
+        }
+      </div>
+      @if (!session.isDemo()) {
+        <div class="plans" aria-label="Plan with me">
+          <span>Plan:</span>
+          @for (p of plans; track p.kind) {
+            <button type="button" class="link-btn" (click)="c.startPlanning(p.kind)" [disabled]="c.busy()">{{ p.label }}</button>
+          }
+        </div>
+      }
+    }
+    <form class="say" (submit)="$event.preventDefault(); send()">
+      <label class="sr" for="companion-input">Message the assistant</label>
+      <textarea id="companion-input" #box rows="1" [placeholder]="placeholder()" [value]="draft()"
+                (input)="draft.set(box.value)" (keydown)="onKey($event)" [disabled]="c.busy()"></textarea>
+      <button class="btn btn-primary send" type="submit" [disabled]="c.busy() || !draft().trim()" aria-label="Send"><app-icon name="arrow_upward" /></button>
+    </form>
+    <button type="button" class="history-toggle" (click)="historyOpen.set(!historyOpen())" [attr.aria-expanded]="historyOpen()">
+      <app-icon [name]="historyOpen() ? 'expand_more' : 'history'" />{{ historyOpen() ? 'Hide conversation' : 'Conversation (' + c.lines().length + ')' }}
+    </button>
+  </div>
+
+  @if (historyOpen()) {
+    <ol class="history" aria-label="Conversation">
+      @for (l of c.lines(); track $index) {
+        <li [class]="l.role"><div [innerHTML]="l.text | richText"></div></li>
+      }
+    </ol>
+  }
+</section>

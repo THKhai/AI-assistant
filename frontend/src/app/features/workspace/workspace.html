@@ -1,0 +1,130 @@
+<div class="page ws">
+  <header class="ws-head">
+    <h1 class="headline">{{ todayLabel() || 'Workspace' }}</h1>
+    @if (board(); as b) {
+      <p>{{ todayDone() }} of {{ todayTasks().length }} done today. Plan by talking to the assistant, or edit the board directly.</p>
+    }
+  </header>
+
+  @if (alert(); as a) { <div class="alert show" [class.success]="a.kind === 'success'" [class.error]="a.kind === 'error'" role="status">{{ a.text }}</div> }
+
+  @if (session.isDemo()) {
+    <section class="col demo">
+      <h2 class="col-title">Goals in the sample data</h2>
+      <p class="muted">Planning is for accounts. In the demo, chat with the assistant on the right or ask the sample notes.</p>
+      @if (demoBriefing(); as d) {
+        <ul class="rows">
+          @for (g of d.goals; track g.goal_id) {
+            <li><div class="r-main"><div class="r-title">{{ g.title }}</div><div class="r-meta">{{ g.units_done }} of {{ g.total_units }} done, {{ g.days_left }} days left</div></div>
+              <span class="badge" [class.badge-deleted]="late(g.status)" [class.badge-active]="!late(g.status)">{{ g.status.replace('_', ' ') }}</span></li>
+          } @empty { <li class="none">No sample goals yet.</li> }
+        </ul>
+      }
+    </section>
+  } @else if (failed()) {
+    <p class="empty">Could not load the board. Reload the page to try again.</p>
+  } @else if (board(); as b) {
+    <div class="grid">
+      <!-- TODAY -->
+      <section class="col today" aria-labelledby="h-today">
+        <div class="col-head">
+          <h2 class="col-title" id="h-today">Today</h2>
+          <div class="col-actions">
+            <button class="btn btn-outline btn-sm" type="button" (click)="plan('daily')"><app-icon name="forum" />Plan with me</button>
+            <button class="btn btn-ghost btn-sm" type="button" (click)="plan('evening')"><app-icon name="bedtime" />Check in</button>
+          </div>
+        </div>
+        @if (todayTasks().length) {
+          <ol class="timeline">
+            @for (t of todayTasks(); track t.id) {
+              <li [class.done]="t.status === 'done'" [class.running]="t.status === 'running'">
+                <span class="when">{{ time(t) || '—' }}</span>
+                <div class="what">
+                  <span class="t-title">{{ t.title }}</span>
+                  <span class="t-meta">{{ t.est_minutes + t.extended_minutes }} min{{ t.status === 'running' ? ', running' : '' }}</span>
+                </div>
+                <div class="t-actions">
+                  @if (t.status !== 'done') {
+                    <button class="btn btn-sm" [class.btn-primary]="t.status === 'running'" [class.btn-outline]="t.status !== 'running'" type="button" (click)="taskAction(t)" [disabled]="busy()">{{ t.status === 'running' ? 'Mark done' : 'Start' }}</button>
+                    @if (t.status === 'pending') {
+                      <button class="icon-btn" type="button" (click)="finishTask(t)" [disabled]="busy()" [attr.aria-label]="'Mark ' + t.title + ' done'"><app-icon name="check" /></button>
+                    }
+                  } @else { <app-icon name="check_circle" class="ok" /> }
+                  <button class="icon-btn" type="button" (click)="removeTask(t)" [disabled]="busy()" [attr.aria-label]="'Remove ' + t.title"><app-icon name="close" /></button>
+                </div>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="empty"><b>Nothing planned yet.</b> Press "Plan with me", or add a task below.</p>
+        }
+        <form class="add task-add" (ngSubmit)="addTask()">
+          <label class="sr" for="task-title">New task</label>
+          <input class="text-field" id="task-title" name="title" placeholder="Add a task for today" maxlength="200" [(ngModel)]="taskTitle">
+          <label class="sr" for="task-time">Start time</label>
+          <input class="text-field narrow" id="task-time" name="time" type="time" [(ngModel)]="taskTime">
+          <label class="sr" for="task-min">Minutes</label>
+          <input class="text-field narrow" id="task-min" name="minutes" type="number" min="5" max="480" step="5" [(ngModel)]="taskMinutes">
+          <button class="btn btn-primary btn-sm" type="submit" [disabled]="busy() || !taskTitle.trim()">Add</button>
+        </form>
+        @if (b.tomorrow.tasks.length) {
+          <p class="tomorrow"><app-icon name="east" />Tomorrow: {{ b.tomorrow.tasks.length }} task{{ b.tomorrow.tasks.length > 1 ? 's' : '' }} ({{ b.tomorrow.tasks[0].title }}{{ b.tomorrow.tasks.length > 1 ? ', …' : '' }})</p>
+        }
+      </section>
+
+      <!-- WEEK -->
+      <section class="col" aria-labelledby="h-week">
+        <div class="col-head">
+          <h2 class="col-title" id="h-week">This week <small>{{ b.week.period }}</small></h2>
+          <button class="btn btn-ghost btn-sm" type="button" (click)="plan('weekly')"><app-icon name="forum" />Plan</button>
+        </div>
+        <ul class="checklist">
+          @for (i of weekOpen(); track i.id) {
+            <li [class.done]="i.status === 'done'">
+              <label><input type="checkbox" [checked]="i.status === 'done'" (change)="toggle(i)" [disabled]="busy()"><span>{{ i.title }}</span></label>
+              <button class="icon-btn" type="button" (click)="removeItem(i)" [disabled]="busy()" [attr.aria-label]="'Remove ' + i.title"><app-icon name="close" /></button>
+            </li>
+          } @empty { <li class="none">No focus set for this week.</li> }
+        </ul>
+        <form class="add" (ngSubmit)="addItem('week')">
+          <label class="sr" for="week-title">New week item</label>
+          <input class="text-field" id="week-title" name="w" placeholder="Add to this week" maxlength="200" [(ngModel)]="weekTitle">
+          <button class="btn btn-outline btn-sm" type="submit" [disabled]="busy() || !weekTitle.trim()">Add</button>
+        </form>
+      </section>
+
+      <!-- MONTH -->
+      <section class="col" aria-labelledby="h-month">
+        <div class="col-head">
+          <h2 class="col-title" id="h-month">This month <small>{{ b.month.period }}</small></h2>
+          <button class="btn btn-ghost btn-sm" type="button" (click)="plan('monthly')"><app-icon name="forum" />Plan</button>
+        </div>
+        <ul class="checklist">
+          @for (i of monthOpen(); track i.id) {
+            <li [class.done]="i.status === 'done'">
+              <label><input type="checkbox" [checked]="i.status === 'done'" (change)="toggle(i)" [disabled]="busy()"><span>{{ i.title }}</span></label>
+              <button class="icon-btn" type="button" (click)="removeItem(i)" [disabled]="busy()" [attr.aria-label]="'Remove ' + i.title"><app-icon name="close" /></button>
+            </li>
+          } @empty { <li class="none">No outcomes set for this month.</li> }
+        </ul>
+        <form class="add" (ngSubmit)="addItem('month')">
+          <label class="sr" for="month-title">New month outcome</label>
+          <input class="text-field" id="month-title" name="m" placeholder="Add an outcome" maxlength="200" [(ngModel)]="monthTitle">
+          <button class="btn btn-outline btn-sm" type="submit" [disabled]="busy() || !monthTitle.trim()">Add</button>
+        </form>
+        @if (b.goals.length) {
+          <h3 class="mini">Goals with deadlines</h3>
+          <ul class="goals">
+            @for (g of b.goals; track g.goal_id) {
+              <li>
+                <span class="g-title">{{ g.title }}</span>
+                <span class="pace" [class.behind]="late(g.status)" role="img" [attr.aria-label]="g.units_done + ' of ' + g.total_units + ' done, ' + g.status.replace('_', ' ')"><i [style.width.%]="g.total_units ? 100 * g.units_done / g.total_units : 0"></i></span>
+              </li>
+            }
+          </ul>
+          <a class="more" routerLink="/goals">All goals</a>
+        }
+      </section>
+    </div>
+  } @else { <p class="empty">Loading…</p> }
+</div>

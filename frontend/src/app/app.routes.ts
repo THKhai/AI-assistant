@@ -3,11 +3,11 @@ import { allowRoles } from './core/session';
 
 // One lazy chunk per feature: a new feature = a folder + one line here.
 export const routes: Routes = [
-  { path: '', title: 'Home', loadComponent: () => import('./features/home/home').then(m => m.Home) },
+  { path: '', title: 'Workspace', loadComponent: () => import('./features/workspace/workspace').then(m => m.Workspace) },
   { path: 'ask', title: 'Ask my notes', data: { mode: 'ask' }, loadComponent: () => import('./features/conversation/conversation').then(m => m.Conversation) },
   { path: 'chat', title: 'Free chat', data: { mode: 'chat' }, loadComponent: () => import('./features/conversation/conversation').then(m => m.Conversation) },
-  { path: 'plan/:kind', title: 'Planning', data: { mode: 'planner' }, canMatch: [allowRoles('admin')], loadComponent: () => import('./features/conversation/conversation').then(m => m.Conversation) },
-  { path: 'status', title: 'Status', canMatch: [allowRoles('admin')], loadComponent: () => import('./features/goals/status').then(m => m.Status) },
+  { path: 'plan/:kind', redirectTo: '' },                 // old links: planning moved to the workspace
+  { path: 'status', redirectTo: '' },
   { path: 'notes', title: 'Notes', canMatch: [allowRoles('admin', 'member')], loadComponent: () => import('./features/notes/notes').then(m => m.Notes) },
   { path: 'recall', title: 'Recall', canMatch: [allowRoles('admin', 'member')], loadComponent: () => import('./features/recall/recall').then(m => m.Recall) },
   { path: 'goals', title: 'Goals & pace', loadComponent: () => import('./features/goals/goals').then(m => m.Goals) },

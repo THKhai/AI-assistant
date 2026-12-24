@@ -8,18 +8,14 @@ const ACCOUNTS: Role[] = ['admin', 'member'];
 
 /** Sidebar map. Add a feature here and in app.routes.ts. */
 export const NAV: NavGroup[] = [
+  { label: 'Plan', items: [
+    { path: '/', icon: 'dashboard', label: 'Workspace', roles: ALL },
+    { path: '/goals', icon: 'checklist', label: 'Goals & pace', roles: ALL },
+  ] },
   { label: 'Remember', items: [
     { path: '/ask', icon: 'travel_explore', label: 'Ask my notes', roles: ALL },
     { path: '/notes', icon: 'edit_note', label: 'Notes', roles: ACCOUNTS },
     { path: '/recall', icon: 'style', label: 'Recall', roles: ACCOUNTS, badge: 'due' },
-  ] },
-  { label: 'Plan', items: [
-    { path: '/goals', icon: 'checklist', label: 'Goals & pace', roles: ALL },
-    { path: '/plan/daily', icon: 'today', label: 'Daily', roles: ['admin'] },
-    { path: '/plan/evening', icon: 'bedtime', label: 'Evening', roles: ['admin'] },
-    { path: '/plan/weekly', icon: 'date_range', label: 'Weekly', roles: ['admin'] },
-    { path: '/plan/monthly', icon: 'calendar_month', label: 'Monthly', roles: ['admin'] },
-    { path: '/status', icon: 'monitoring', label: 'Status', roles: ['admin'] },
   ] },
   { label: 'Talk', items: [{ path: '/chat', icon: 'chat_bubble', label: 'Free chat', roles: ALL }] },
   { label: 'Account', items: [

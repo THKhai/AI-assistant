@@ -60,3 +60,33 @@
   .menu-toggle { display: grid; }
   .topbar { padding: 0 16px; }
 }
+
+/* companion: a fixed right column on wide screens, a bottom sheet behind a button below 1200px */
+.companion-pane {
+  width: 360px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0;
+  border-left: 1px solid var(--rule);
+  background: radial-gradient(120% 60% at 50% 62%, rgb(244 211 94 / .07), transparent 70%), var(--desk);
+}
+.sheet-close, .companion-fab { display: none; }
+@media (max-width: 1199px) {
+  .companion-pane {
+    position: fixed; z-index: 97; inset: auto 0 0 auto; width: min(420px, 100vw); height: min(86dvh, 760px);
+    border: 1px solid var(--rule); border-radius: 18px 18px 0 0;
+    box-shadow: 0 -18px 50px -20px rgb(0 0 0 / .8);
+    transform: translateY(105%); visibility: hidden;
+    transition: transform .28s var(--ease), visibility 0s linear .28s;
+  }
+  .companion-pane { padding-top: 40px; }               /* room for the close button above the bubble */
+  .companion-pane.open { transform: none; visibility: visible; transition: transform .28s var(--ease); }
+  .sheet-close {
+    display: grid; place-items: center; position: absolute; top: 10px; right: 10px; z-index: 1;
+    width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule); background: var(--desk); color: var(--paper); cursor: pointer;
+  }
+  .companion-fab {
+    display: grid; place-items: center; position: fixed; right: 18px; bottom: 18px; z-index: 96;
+    width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--marker); color: var(--marker-ink); box-shadow: 0 10px 26px -10px rgb(0 0 0 / .9);
+  }
+  .companion-fab:active { scale: .96; }
+}
+@media (prefers-reduced-motion: reduce) { .companion-pane { transition: none; } }

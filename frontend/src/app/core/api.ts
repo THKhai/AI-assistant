@@ -31,4 +31,5 @@ export class Api {
   private http = inject(HttpClient);
   get<T>(url: string): Promise<T> { return firstValueFrom(this.http.get<T>(url)); }
   post<T>(url: string, body: unknown = {}): Promise<T> { return firstValueFrom(this.http.post<T>(url, body)); }
+  delete<T>(url: string): Promise<T> { return firstValueFrom(this.http.delete<T>(url)); }
 }
