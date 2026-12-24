@@ -24,6 +24,20 @@ jobs:
             exit 1
           fi
 
+      # The bot token lives in ONE place: the repo secret TELEGRAM_BOT_TOKEN (gh secret set TELEGRAM_BOT_TOKEN).
+      # Each deploy writes it into .env, so rotating it in @BotFather never leaves the server on a dead token.
+      # Secret not set: .env is left as it is.
+      - name: Sync bot token from secret
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "TELEGRAM_BOT_TOKEN secret not set; keeping .env"; exit 0; fi
+          grep -v '^TELEGRAM_BOT_TOKEN=' .env > .env.tmp || true
+          printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TOKEN" >> .env.tmp
+          chmod --reference=.env .env.tmp
+          mv .env.tmp .env
+          echo "TELEGRAM_BOT_TOKEN written to .env"
+
       # Gate: a red test stops the deploy before any running container is touched.
       # Runs in the freshly built image, without .env or data/ volumes; JWT_SECRET is a throwaway test value.
       - name: Run tests
