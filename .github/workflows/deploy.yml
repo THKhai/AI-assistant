@@ -39,6 +39,10 @@ jobs:
           mv .env.tmp .env
           echo "TELEGRAM_BOT_TOKEN written to .env"
 
+      # The per-project tunnel is gone (infra tunnel + Traefik now); drop its stale token from .env.
+      - name: Drop old tunnel token
+        run: sed -i '/^CLOUDFLARE_TUNNEL_TOKEN=/d' .env
+
       # Gate: a red test stops the deploy before any running container is touched.
       # Runs in the freshly built image, without .env or data/ volumes; JWT_SECRET is a throwaway test value.
       - name: Run tests

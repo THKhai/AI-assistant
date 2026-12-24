@@ -36,25 +36,6 @@ services:
       - traefik.http.routers.ai.entrypoints=web
       - traefik.http.services.ai.loadbalancer.server.port=8000
 
-  # ── Cloudflare Tunnel ─────────────────────────────────────
-  # Quick tunnel (random *.trycloudflare.com URL, no domain/token needed):
-  #   docker compose --profile tunnel up -d cloudflared
-  #   docker compose logs cloudflared   ← URL appears here
-  #
-  # Named tunnel (persistent domain, requires CLOUDFLARE_TUNNEL_TOKEN in .env):
-  #   Change command below to: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
-  cloudflared:
-    image: cloudflare/cloudflared:2026.12.2   # pinned; bump on purpose, not on every pull
-    restart: unless-stopped
-    command: tunnel --no-autoupdate --url http://ai-web:8000
-    networks:
-      - internal
-    depends_on:
-      ai-web:
-        condition: service_healthy
-    profiles:
-      - tunnel
-
 networks:
   edge:
     external: true   # created by the infra stack (Traefik); on a dev PC: docker-compose.dev.yml drops it
