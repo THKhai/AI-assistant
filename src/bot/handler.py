@@ -1,9 +1,11 @@
+import asyncio
+
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, MessageHandler, ContextTypes, filters
 
-from app.bootstrap import build_bus
+from app.bootstrap import get_bus
 from app.bus import Caller, Command, Forbidden
-from app.features.knowledge.commands import Ask, Ingest
+from app.features.knowledge.commands import Ask, IngestFolder
 from app.features.planner.commands import EndPlanner, PlannerReply, PlannerStatus, StartPlanner
 from src.core import config
 from src.core.logger import get_logger
@@ -12,24 +14,39 @@ from src.bot import scheduler
 log = get_logger("bot")
 
 
-def caller(update: Update) -> Caller:
-    """Telegram user → bus caller. The owner is admin; anyone else is refused by the bus."""
+async def caller(update: Update) -> Caller:
+    """Telegram user → bus caller. The owner is admin, mapped to their app user; anyone else is refused by the bus."""
     uid = update.effective_user.id
-    # shortcut: Caller.id is the Telegram id and "owner" is ALLOWED_USER_ID until the Telegram↔user link table (S7, 🔴).
-    return Caller(id=uid, role="admin" if uid == config.ALLOWED_USER_ID else "guest")
+    if uid != config.ALLOWED_USER_ID:
+        return Caller(id=uid, role="guest")
+    # shortcut: owner = ALLOWED_USER_ID ↔ BOT_OWNER_USERNAME until the Telegram↔user link table (phase 2);
+    # without BOT_OWNER_USERNAME the Telegram id is used and knowledge commands refuse (no app user).
+    owner = await asyncio.to_thread(scheduler.owner_id)
+    return Caller(id=owner or uid, role="admin")
 
 
 async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, progress: str | None = None) -> None:
     """Send one command through the bus and reply. Slow work runs in a thread, so reminders keep ticking."""
     bus = ctx.application.bot_data["bus"]
-    me = caller(update)
+    me = await caller(update)
     if progress and me.role == "admin":        # only the owner sees "working…"; the bus still decides permission
         await update.message.reply_text(progress)
     try:
-        msg = await bus.dispatch(cmd, me)
+        result = await bus.dispatch(cmd, me)
     except Forbidden:
         return                                   # same as the old _guard: ignore strangers silently (bus logged it)
-    await update.message.reply_text(msg, parse_mode="Markdown")
+    await update.message.reply_text(_render(result), parse_mode="Markdown")
+
+
+def _render(result) -> str:
+    if isinstance(result, str):
+        return result
+    if isinstance(result, dict) and "indexed" in result:           # IngestFolder
+        lines = ["*Ingest complete*", f"Indexed: {result['indexed']}  Skipped: {result['skipped']}"]
+        if result["errors"]:
+            lines.append("Errors:\n" + "\n".join(result["errors"]))
+        return "\n".join(lines)
+    return result.message                                            # AskOut
 
 
 def _planner(kind: str):
@@ -55,7 +72,7 @@ async def cmd_ask(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_ingest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await _run(update, ctx, Ingest(), progress="Indexing files...")
+    await _run(update, ctx, IngestFolder(), progress="Indexing files...")
 
 
 async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -75,7 +92,7 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
 def build_app():
     app = (ApplicationBuilder().token(config.TELEGRAM_BOT_TOKEN)
            .post_init(scheduler.start).post_shutdown(scheduler.stop).build())
-    app.bot_data["bus"] = build_bus()
+    app.bot_data["bus"] = get_bus()
     app.add_handler(CommandHandler("daily", _planner("daily")))
     app.add_handler(CommandHandler("evening", _planner("evening")))
     app.add_handler(CommandHandler("weekly", _planner("weekly")))

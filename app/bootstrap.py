@@ -1,19 +1,39 @@
-"""Composition root: build every adapter, port and handler once at startup and wire them.
+"""Composition root: build every adapter, port and handler once and wire them.
 
-Features register their commands here as they move out of src/.
+One bus per process (web and bot share it since S4), so the per-user lock really
+serialises one person's commands across Telegram and the web.
 """
 from __future__ import annotations
 
-from app.bus import Bus, admin_only
+from functools import cache
+
+from app.bus import Bus, Caller, admin_only
 from app.features.knowledge import commands as knowledge
 from app.features.planner import commands as planner
+from app.ports import llm
 from app.ports.db import UnitOfWork
 
 
+def not_demo(user: Caller) -> bool:
+    return user.role in ("admin", "member")
+
+
+def signed_in(user: Caller) -> bool:
+    """A real app account (Telegram strangers come in as role 'guest' and are refused)."""
+    return user.role in ("admin", "member", "demo")
+
+
 def build_bus() -> Bus:
-    bus = Bus(uow_factory=UnitOfWork, ports={})
-    # Planner and knowledge stay owner-only, as the Telegram _guard and the web planner were (B4).
-    for module in (planner, knowledge):
-        for cmd_type, handler in module.HANDLERS.items():
-            bus.register(cmd_type, handler, allow=admin_only)
+    bus = Bus(uow_factory=UnitOfWork, ports={"llm": llm.deepseek})
+    # Planner stays owner-only, as the Telegram _guard and the web planner were (B4).
+    for cmd_type, handler in planner.HANDLERS.items():
+        bus.register(cmd_type, handler, allow=admin_only)
+    bus.register(knowledge.Ask, knowledge.ask, allow=signed_in)                 # demo: shared sample notes + quota
+    bus.register(knowledge.IngestNote, knowledge.ingest_note, allow=not_demo)
+    bus.register(knowledge.IngestFolder, knowledge.ingest_folder, allow=admin_only)   # reads a server folder
     return bus
+
+
+@cache
+def get_bus() -> Bus:
+    return build_bus()

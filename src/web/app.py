@@ -587,19 +587,38 @@ def status(_: dict = Depends(require_owner)):
 
 
 @app.post("/api/ask")
-def ask_kb(req: AskReq, caller: dict = Depends(_caller)):
-    from src.core.query import ask
-    max_tokens = _charge_llm(caller)
-    # only the owner searches personal notes; everyone else gets the sample demo docs
-    collection = None if caller["role"] == "admin" else config.DEMO_COLLECTION
+async def ask_kb(req: AskReq, caller: dict = Depends(_caller)):
+    """K1: hybrid search over the caller's own notes (demo: shared sample notes), cited answer."""
+    from app.bootstrap import get_bus
+    from app.bus import Caller
+    from app.features.knowledge.commands import Ask
+    await asyncio.to_thread(_charge_llm, caller)          # 429 before any paid call
     try:
-        result = ask(req.question, collection=collection, max_tokens=max_tokens)
-        answer = result["answer"]
-        if result["sources"]:
-            answer += "\n\nSources: " + ", ".join(result["sources"])
-        return {"message": answer}
+        out = await get_bus().dispatch(Ask(question=req.question), Caller(caller["id"], caller["role"]))
+        return {"message": out.message, "sources": out.sources}
     except Exception as exc:
         return _api_error(exc)
+
+
+class NoteReq(BaseModel):
+    title: str
+    text: str
+    tags: list[str] = []
+    uri: str | None = None
+
+
+@app.post("/api/notes", status_code=201)
+async def add_note(req: NoteReq, caller: dict = Depends(_caller)):
+    """K1: save a note into the caller's own knowledge store (not for demo accounts)."""
+    from app.bootstrap import get_bus
+    from app.bus import Caller, Forbidden
+    from app.features.knowledge.commands import IngestNote
+    try:
+        out = await get_bus().dispatch(IngestNote(title=req.title, text=req.text, tags=req.tags, uri=req.uri),
+                                       Caller(caller["id"], caller["role"]))
+    except Forbidden:
+        raise HTTPException(status_code=403, detail="Not available in the demo.")
+    return out.model_dump()
 
 
 # ── GenDB (admin only) ──

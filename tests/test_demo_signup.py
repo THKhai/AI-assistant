@@ -29,13 +29,24 @@ def fake_llm(monkeypatch):
             calls.append(("chat", self.max_tokens))
             return SimpleNamespace(message=SimpleNamespace(content="ok"))
 
-    def fake_ask(question, history=None, collection=None, max_tokens=None):
-        calls.append(("ask", collection, max_tokens))
-        return {"answer": "ok", "sources": []}
+    from app import bootstrap
+    from app.features.knowledge import search
+    from app.features.knowledge.store import Hit
+    scope = {}
+
+    def fake_hybrid(session, user_id, kb, question, k=None):
+        scope["kb"] = kb
+        return [Hit(1, 1, "sample", None, None, "text")]
+
+    def fake_rag_llm(max_tokens=None):
+        def chat(messages):
+            calls.append(("ask", scope["kb"], max_tokens))
+            return "ok"
+        return chat
 
     monkeypatch.setattr(web, "get_llm", lambda max_tokens=None: LLM(max_tokens))
-    import src.core.query as q
-    monkeypatch.setattr(q, "ask", fake_ask)
+    monkeypatch.setattr(search, "hybrid", fake_hybrid)
+    monkeypatch.setitem(bootstrap.get_bus().ports, "llm", fake_rag_llm)
     return calls
 
 
@@ -68,7 +79,7 @@ def test_demo_rag_uses_demo_collection_and_quota(client, fake_llm, monkeypatch):
     monkeypatch.setattr(config, "DEMO_DAILY_QUESTIONS", 2)
     _demo_login(client)
     assert client.post("/api/ask", json={"question": "q"}).status_code == 200
-    assert fake_llm[-1] == ("ask", config.DEMO_COLLECTION, config.DEMO_MAX_TOKENS)
+    assert fake_llm[-1] == ("ask", "demo", config.DEMO_MAX_TOKENS)
     assert client.post("/api/chat", json={"message": "hi", "session_id": "s"}).status_code == 200
     assert fake_llm[-1] == ("chat", config.DEMO_MAX_TOKENS)
 
@@ -91,7 +102,7 @@ def test_owner_uses_personal_kb_without_quota(client, alice, fake_llm, monkeypat
     from src.core.auth import issue_token
     client.cookies.set("ai_token", issue_token("alice"))
     assert client.post("/api/ask", json={"question": "q"}).status_code == 200
-    assert fake_llm[-1] == ("ask", None, None)
+    assert fake_llm[-1] == ("ask", "personal", None)
 
 
 def test_chat_history_is_namespaced_per_user(client, alice, bob, fake_llm):

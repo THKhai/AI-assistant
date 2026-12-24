@@ -166,3 +166,36 @@ class LlmUsage(SQLModel, table=True):
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     deleted: int = Field(default=0)
+
+
+class Note(SQLModel, table=True):
+    """K1: one ingested document of one user. Migration 011."""
+    __tablename__ = "notes"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    kb: str = Field(default="personal")          # personal | demo
+    source_type: str = Field(default="md")
+    title: str
+    uri: Optional[str] = None
+    content_hash: str
+    tags: Optional[str] = None                   # JSON
+    ingested_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)
+
+
+class NoteChunk(SQLModel, table=True):
+    """K1: a passage of a note; text indexed by FTS5 (note_chunks_fts), vector in Chroma."""
+    __tablename__ = "note_chunks"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    note_id: int = Field(foreign_key="notes.id")
+    user_id: int = Field(foreign_key="users.id")
+    ord: int
+    page: Optional[int] = None
+    text: str
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)

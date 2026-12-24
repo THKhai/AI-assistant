@@ -40,21 +40,38 @@ def run_web():
     uvicorn.run(app, host="0.0.0.0", port=8000, **ssl_kwargs)
 
 
+def _dispatch_as_admin(cmd):
+    """CLI → bus as the owner (BOT_OWNER_USERNAME) or else the first admin."""
+    import asyncio
+    from sqlmodel import Session, select
+    from app.bootstrap import get_bus
+    from app.bus import Caller
+    from src.core import config
+    from src.core.db import get_engine
+    from src.core.models import User
+    with Session(get_engine()) as s:
+        q = select(User).where(User.role == "admin", User.deleted == 0)
+        if config.BOT_OWNER_USERNAME:
+            q = q.where(User.username == config.BOT_OWNER_USERNAME)
+        admin = s.exec(q.order_by(User.id)).first()
+    if admin is None:
+        sys.exit("no admin user: create one first")
+    return asyncio.run(get_bus().dispatch(cmd, Caller(admin.id, "admin")))
+
+
 def run_ingest():
-    from src.core.ingest import ingest_directory
-    results = ingest_directory()
-    print(f"Indexed: {results['indexed']}  Skipped: {results['skipped']}")
-    if results["errors"]:
-        print("Errors:")
-        for e in results["errors"]:
-            print(f"  {e}")
+    from app.features.knowledge.commands import IngestFolder
+    r = _dispatch_as_admin(IngestFolder())
+    print(f"Indexed: {r['indexed']}  Skipped: {r['skipped']}  Errors: {len(r['errors'])}")
+    for e in r["errors"]:
+        print(f"  {e}")
 
 
 def run_ingest_demo():
+    from app.features.knowledge.commands import IngestFolder
     from src.core import config
-    from src.core.ingest import ingest_directory
-    results = ingest_directory(config.DEMO_DOCS_PATH, module="demo", collection=config.DEMO_COLLECTION)
-    print(f"Demo docs indexed: {results['indexed']}  Skipped: {results['skipped']}  Errors: {len(results['errors'])}")
+    r = _dispatch_as_admin(IngestFolder(path=str(config.BASE_DIR / "data" / "demo"), kb="demo"))
+    print(f"Demo notes indexed: {r['indexed']}  Skipped: {r['skipped']}  Errors: {len(r['errors'])}")
 
 
 def run_demo_reset():

@@ -32,6 +32,7 @@ RAW_DATA_PATH = str(BASE_DIR / "data" / "raw")
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
 RETRIEVAL_TOP_K = 5
+VECTOR_MAX_DISTANCE = float(os.getenv("VECTOR_MAX_DISTANCE", "0.45"))   # cosine distance, bge-small: related 0.14-0.37, unrelated 0.49+ (2026-12-24, 2 docs; re-tune with K2 eval)
 CONVERSATION_HISTORY_TURNS = 5
 
 JWT_SECRET = os.getenv("JWT_SECRET", "")

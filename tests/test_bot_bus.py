@@ -74,8 +74,11 @@ def test_stranger_is_ignored_and_nothing_runs(bot_ctx, monkeypatch):
 
 
 def test_owner_gets_progress_then_answer(bot_ctx, monkeypatch):
-    monkeypatch.setattr(router, "handle_ask", lambda q, uid: f"answer:{q}:{uid}")
+    from app.features.knowledge import ask as answering, search
+    seen = []
+    monkeypatch.setattr(search, "hybrid", lambda s, uid, kb, q, k=None: seen.append((uid, kb, q)) or [])
     replies = []
     ctx = SimpleNamespace(**{**vars(bot_ctx), "args": ["what", "is", "RAG"]})
     asyncio.run(handler.cmd_ask(fake_update(OWNER, replies), ctx))
-    assert replies == ["Searching...", f"answer:what is RAG:{OWNER}"]
+    assert replies == ["Searching...", answering.NOT_FOUND]
+    assert seen == [(OWNER, "personal", "what is RAG")]   # no BOT_OWNER_USERNAME → Telegram id (shortcut)
