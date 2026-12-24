@@ -1,22 +1,19 @@
-"""Planner commands (S3). Handlers bridge to the legacy session code in src/bot/router.py
-until the planner rewrite (S5) replaces it. They are sync and run off the event loop via the bus.
+"""Planner commands. One planning chat per user, shared by Telegram and the web: start on the phone,
+finish on the desk. Sessions live in RAM (a restart drops an unfinished chat; saved plans are in the DB).
+Handlers are sync and run off the event loop via the bus.
 """
 from __future__ import annotations
 
-import json
-import re
-from datetime import datetime, time
 from typing import Literal
 
-from app.bus import Command, Context
-from app.features.goals import tools as goal_tools
-from src.bot import router as legacy
+from pydantic import Field
 
-TASKS_SYSTEM = (
-    "You read a daily planning chat between a coach and a user. List the tasks the user agreed to do TODAY. "
-    'Reply with JSON only: [{"title": "...", "minutes": 30, "start": "HH:MM"}]. '
-    '"start" is null when no time was agreed. Keep titles short, in the user\'s language. Nothing agreed: [].'
-)
+from app.bus import Command, Context
+from app.features.planner import board
+from app.features.planner.coach import Coach
+
+# shortcut: in-memory sessions, one process only; move to the DB if the app ever runs more than one worker.
+_sessions: dict[int, Coach] = {}
 
 
 class StartPlanner(Command):
@@ -24,7 +21,7 @@ class StartPlanner(Command):
 
 
 class PlannerReply(Command):
-    text: str
+    text: str = Field(max_length=4000)
 
 
 class PlannerStatus(Command):
@@ -35,64 +32,72 @@ class EndPlanner(Command):
     pass
 
 
-def start(cmd: StartPlanner, ctx: Context) -> str:
-    return legacy.start_planner_session(ctx.user.id, cmd.kind)       # calls DeepSeek: slow
+class PlannerOverview(Command):
+    pass
 
 
-def reply(cmd: PlannerReply, ctx: Context) -> str:
-    return legacy.handle_message(ctx.user.id, cmd.text)              # calls DeepSeek: slow
+class AddPlanItem(Command):
+    level: Literal["month", "week"]
+    title: str = Field(min_length=1, max_length=200)
+
+
+class SetPlanItem(Command):
+    item_id: int
+    status: Literal["open", "done", "dropped"]
+
+
+class DeletePlanItem(Command):
+    item_id: int
+
+
+def start(cmd: StartPlanner, ctx: Context) -> dict:
+    coach = Coach(ctx.user.id, cmd.kind, ctx.ports["llm"])
+    _sessions[ctx.user.id] = coach
+    return {"kind": coach.kind, "message": coach.start()}
+
+
+def reply(cmd: PlannerReply, ctx: Context) -> dict:
+    coach = _sessions.get(ctx.user.id)
+    if coach is None:
+        return {"kind": None, "message": (
+            "No planning chat is open. Start one:\n/daily — plan today\n/evening — check in\n"
+            "/weekly — plan the week\n/monthly — plan the month\n/status — the board")}
+    if cmd.text.strip().lower() in ("/done", "done"):
+        return end(EndPlanner(), ctx)
+    return {"kind": coach.kind, "message": coach.reply(cmd.text)}
+
+
+def end(cmd: EndPlanner, ctx: Context) -> dict:
+    coach = _sessions.pop(ctx.user.id, None)
+    if coach is None:
+        return {"kind": None, "message": "No planning chat is open.", "saved": 0}
+    return {"kind": coach.kind, **coach.finish()}
 
 
 def status(cmd: PlannerStatus, ctx: Context) -> str:
-    return legacy.handle_status()
+    return board.status_text(ctx.user.id)
 
 
-def parse_tasks(text: str, max_tasks: int = 12) -> list[tuple[str, int, time | None]]:
-    """LLM text → [(title, minutes, start)]. Tolerates prose around the JSON; drops bad items."""
-    m = re.search(r"\[.*\]", text, re.S)
-    try:
-        items = json.loads(m.group(0)) if m else []
-    except json.JSONDecodeError:
-        return []
-    out = []
-    for it in items if isinstance(items, list) else []:
-        if not isinstance(it, dict):
-            continue
-        title = str(it.get("title", "")).strip()[:200]
-        try:
-            minutes = int(it.get("minutes") or 30)
-        except (TypeError, ValueError):
-            minutes = 30
-        start = None
-        if isinstance(it.get("start"), str) and re.fullmatch(r"\d{1,2}:\d{2}", it["start"].strip()):
-            h, mi = map(int, it["start"].strip().split(":"))
-            start = time(h, mi) if h < 24 and mi < 60 else None
-        if title:
-            out.append((title, min(max(minutes, 5), 8 * 60), start))
-    return out[:max_tasks]
+def overview(cmd: PlannerOverview, ctx: Context) -> dict:
+    o = board.overview(ctx.user.id)
+    coach = _sessions.get(ctx.user.id)
+    o["session"] = {"kind": coach.kind, "history": coach.history} if coach else None
+    return o
 
 
-def save_daily_tasks(user_id: int, session, llm_port) -> str:
-    """End of a daily planning chat (Telegram /done or web "/done"): LLM lists today's tasks → goal_tasks."""
-    if not session or session.session_type != "daily" or len(session.history) < 2:
-        return "Session ended. Use a command to start a new one."
-    chat = "\n".join(f"{t['role']}: {t['content']}" for t in session.history)[-12000:]
-    text = llm_port(None)([("system", TASKS_SYSTEM), ("user", chat)])     # calls DeepSeek: slow
-    now = datetime.now()                       # local time, like the briefing's "today"
-    saved = []
-    for title, minutes, start in parse_tasks(text):
-        at = datetime.combine(now.date(), start) if start else now
-        goal_tools.create_task(user_id, goal_tools.CreateTaskIn(title=title, est_minutes=minutes, start_at=at))
-        saved.append(f"• {start.strftime('%H:%M') + ' ' if start else ''}{title} ({minutes} min)")
-    if not saved:
-        return "Session ended. No task for today was found in this chat."
-    return "Saved for today (see Goals & pace on the web):\n" + "\n".join(saved)
+def add_item(cmd: AddPlanItem, ctx: Context) -> dict:
+    added = board.add_items(ctx.user.id, cmd.level, board.period_of(cmd.level, board.date.today()), [cmd.title])
+    return added[0] if added else {"duplicate": True}
 
 
-def end(cmd: EndPlanner, ctx: Context) -> str:
-    session = legacy._active_sessions.get(ctx.user.id)
-    legacy.end_session(ctx.user.id)
-    return save_daily_tasks(ctx.user.id, session, ctx.ports["llm"])
+def set_item(cmd: SetPlanItem, ctx: Context) -> dict:
+    return board.set_status(ctx.user.id, cmd.item_id, cmd.status)
 
 
-HANDLERS = {StartPlanner: start, PlannerReply: reply, PlannerStatus: status, EndPlanner: end}
+def delete_item(cmd: DeletePlanItem, ctx: Context) -> dict:
+    board.delete_item(ctx.user.id, cmd.item_id)
+    return {"ok": True}
+
+
+HANDLERS = {StartPlanner: start, PlannerReply: reply, PlannerStatus: status, EndPlanner: end,
+            PlannerOverview: overview, AddPlanItem: add_item, SetPlanItem: set_item, DeletePlanItem: delete_item}

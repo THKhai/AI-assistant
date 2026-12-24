@@ -31,7 +31,6 @@ from src.core.services import (
     UserService, TokenService, ConversationService, QuotaExceeded,
     get_user_service, get_token_service, get_conversation_service,
 )
-from src.modules.planner import PlannerSession, get_week_status
 
 app = FastAPI(title="AI Assistant")
 log = get_logger("web")
@@ -43,11 +42,12 @@ from app.features.goals.api import register_error_handlers, router as goals_rout
 app.include_router(goals_router)
 from app.features.recall.api import router as recall_router  # noqa: E402
 app.include_router(recall_router)
+from app.features.planner.api import router as planner_router  # noqa: E402
+app.include_router(planner_router)
 register_error_handlers(app)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-_sessions: TTLCache = TTLCache(maxsize=256, ttl=7200)  # 2h — evicts abandoned browser sessions
 _FREE_CHAT_SYSTEM = "You are a helpful personal AI assistant. Be concise and practical."
 
 
@@ -510,45 +510,6 @@ def admin_cache_stats(
 
 # ── Planning sessions ──
 
-class StartReq(BaseModel):
-    type: str
-
-
-class ReplyReq(BaseModel):
-    session_id: str
-    message: str
-
-
-@app.post("/api/start")
-def start_session(req: StartReq, _: dict = Depends(require_owner)):
-    try:
-        session_id = str(uuid.uuid4())
-        session = PlannerSession(req.type, session_id)
-        _sessions[session_id] = session
-        msg = session.start()
-        log.info(f"web planner session started type={req.type}")
-        return {"session_id": session_id, "message": msg}
-    except Exception as exc:
-        return _api_error(exc)
-
-
-@app.post("/api/reply")
-def reply(req: ReplyReq, user: dict = Depends(require_owner)):
-    session = _sessions.get(req.session_id)
-    if not session:
-        return {"message": "Session expired. Start a new one from the sidebar."}
-    try:
-        if req.message.strip().lower() == "/done":        # same as Telegram /done: save today's tasks
-            from app.features.planner.commands import save_daily_tasks
-            from app.ports import llm as llm_port
-            _sessions.pop(req.session_id, None)
-            uid = services.users.get(user["username"])["id"]
-            return {"message": save_daily_tasks(uid, session, llm_port.deepseek)}
-        return {"message": session.reply(req.message)}
-    except Exception as exc:
-        return _api_error(exc)
-
-
 # ── Free chat ──
 
 class ChatReq(BaseModel):
@@ -590,8 +551,16 @@ class AskReq(BaseModel):
 
 
 @app.get("/api/status")
-def status(_: dict = Depends(require_owner)):
-    return {"message": get_week_status()}
+async def status(caller: dict = Depends(_caller)):
+    """Kept for old clients; same text as /api/planner/status and Telegram /status."""
+    from app.bootstrap import get_bus
+    from app.bus import Caller
+    from app.bus import Forbidden
+    from app.features.planner.commands import PlannerStatus
+    try:
+        return {"message": await get_bus().dispatch(PlannerStatus(), Caller(caller["id"], caller["role"]))}
+    except Forbidden:
+        raise HTTPException(status_code=403, detail="Not available in the demo.")
 
 
 @app.post("/api/ask")

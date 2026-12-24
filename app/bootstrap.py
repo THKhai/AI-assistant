@@ -26,9 +26,9 @@ def signed_in(user: Caller) -> bool:
 
 def build_bus() -> Bus:
     bus = Bus(uow_factory=UnitOfWork, ports={"llm": llm.deepseek})
-    # Planner stays owner-only, as the Telegram _guard and the web planner were (B4).
+    # Planner v2 is per user (plan_items, goal_tasks): any account; demo stays out (LLM cost, nightly reset).
     for cmd_type, handler in planner.HANDLERS.items():
-        bus.register(cmd_type, handler, allow=admin_only)
+        bus.register(cmd_type, handler, allow=not_demo)
     bus.register(knowledge.Ask, knowledge.ask, allow=signed_in)                 # demo: shared sample notes + quota
     bus.register(knowledge.IngestNote, knowledge.ingest_note, allow=not_demo)
     bus.register(knowledge.ListNotes, knowledge.list_notes, allow=not_demo)

@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.bootstrap import build_bus
-from src.bot import handler, router, scheduler
+from app.features.planner import board, coach
+from src.bot import handler, scheduler
 from src.core import config, services
 from src.tools import goal_tools as t
 
@@ -36,10 +37,10 @@ def bot_ctx(temp_db, monkeypatch):
     monkeypatch.setattr(config, "EVENING_HOUR", 21)
     monkeypatch.setattr(scheduler, "_last_evening", None)
 
-    def slow_llm(user_id, kind):
+    def slow_start(self):
         time.sleep(0.5)                       # a blocking DeepSeek call
-        return f"plan:{kind}"
-    monkeypatch.setattr(router, "start_planner_session", slow_llm)
+        return f"plan:{self.kind}"
+    monkeypatch.setattr(coach.Coach, "start", slow_start)
     return SimpleNamespace(application=SimpleNamespace(bot_data={"bus": build_bus()}), args=[])
 
 
@@ -66,7 +67,7 @@ def test_slow_llm_does_not_delay_a_reminder(alice, bot_ctx):
 
 def test_stranger_is_ignored_and_nothing_runs(bot_ctx, monkeypatch):
     called = []
-    monkeypatch.setattr(router, "handle_status", lambda: called.append(1) or "x")
+    monkeypatch.setattr(board, "status_text", lambda *a, **k: called.append(1) or "x")
     replies = []
     asyncio.run(handler.cmd_status(fake_update(OWNER + 1, replies), bot_ctx))
     asyncio.run(handler.cmd_ask(fake_update(OWNER + 1, replies), SimpleNamespace(**{**vars(bot_ctx), "args": ["hi"]})))

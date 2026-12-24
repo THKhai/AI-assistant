@@ -235,3 +235,19 @@ class Review(SQLModel, table=True):
     created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
     deleted: int = Field(default=0)
+
+
+class PlanItem(SQLModel, table=True):
+    """Planner v2: a month outcome or a week focus item. Migration 013."""
+    __tablename__ = "plan_items"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id")
+    level: str                      # month | week
+    period: str                     # 2026-12 | 2026-W52
+    title: str
+    status: str = Field(default="open")   # open | done | dropped
+    position: int = Field(default=0)
+    created_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    updated_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
+    deleted: int = Field(default=0)

@@ -1,5 +1,6 @@
 import asyncio
 
+from telegram.error import BadRequest
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, MessageHandler, ContextTypes, filters
 
@@ -35,7 +36,11 @@ async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, pro
         result = await bus.dispatch(cmd, me)
     except Forbidden:
         return                                   # same as the old _guard: ignore strangers silently (bus logged it)
-    await update.message.reply_text(_render(result), parse_mode="Markdown")
+    text = _render(result)
+    try:
+        await update.message.reply_text(text, parse_mode="Markdown")
+    except BadRequest:                         # LLM text with a stray * or _ is not valid Markdown: send it plain
+        await update.message.reply_text(text)
 
 
 def _render(result) -> str:
@@ -46,6 +51,8 @@ def _render(result) -> str:
         if result["errors"]:
             lines.append("Errors:\n" + "\n".join(result["errors"]))
         return "\n".join(lines)
+    if isinstance(result, dict) and "message" in result:             # planner replies
+        return result["message"]
     return result.message                                            # AskOut
 
 

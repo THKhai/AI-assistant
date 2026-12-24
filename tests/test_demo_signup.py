@@ -67,7 +67,7 @@ def test_demo_gets_own_sample_data_and_no_owner_data(client, alice):
     assert any(g["status"] == "behind" for g in client.get("/api/briefing").json()["goals"])
 
     # owner-only and account endpoints are closed
-    assert client.post("/api/start", json={"type": "daily"}).status_code == 403
+    assert client.post("/api/planner/start", json={"kind": "daily"}).status_code == 403
     assert client.get("/api/status").status_code == 403
     assert client.post("/api/gendb").status_code == 403
     assert client.get("/api/admin/users").status_code == 403
@@ -151,7 +151,7 @@ def test_signup_pending_then_approved(client, alice):
     assert r.headers["location"] == "/" and "ai_token" in r.cookies
     client.cookies.set("ai_token", r.cookies["ai_token"])
     assert client.get("/api/goals").json() == []           # own data only
-    assert client.get("/api/status").status_code == 403    # owner planner stays closed
+    assert client.get("/api/status").status_code == 200    # planner v2: every account plans its own board
 
 
 def test_signup_does_not_reveal_taken_names_and_validates(client, alice):
