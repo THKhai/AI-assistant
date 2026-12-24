@@ -141,7 +141,8 @@ class PlannerSession:
         return (
             f"*Good morning! — {day_name}*\n\n"
             f"{context}"
-            "What's your main focus for today? What are the 2–3 things you want to get done?"
+            "What's your main focus for today? What are the 2–3 things you want to get done?\n\n"
+            "_When the plan is set, send /done and I save the tasks for today._"
         )
 
     def _start_evening(self) -> str:

@@ -533,11 +533,17 @@ def start_session(req: StartReq, _: dict = Depends(require_owner)):
 
 
 @app.post("/api/reply")
-def reply(req: ReplyReq, _: dict = Depends(require_owner)):
+def reply(req: ReplyReq, user: dict = Depends(require_owner)):
     session = _sessions.get(req.session_id)
     if not session:
         return {"message": "Session expired. Start a new one from the sidebar."}
     try:
+        if req.message.strip().lower() == "/done":        # same as Telegram /done: save today's tasks
+            from app.features.planner.commands import save_daily_tasks
+            from app.ports import llm as llm_port
+            _sessions.pop(req.session_id, None)
+            uid = services.users.get(user["username"])["id"]
+            return {"message": save_daily_tasks(uid, session, llm_port.deepseek)}
         return {"message": session.reply(req.message)}
     except Exception as exc:
         return _api_error(exc)
