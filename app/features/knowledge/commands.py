@@ -82,7 +82,9 @@ def _read(path: Path) -> tuple[str, str, list[str], str | None] | None:
         body = data.get("content", "")
         return (data.get("title") or path.stem, body, list(data.get("tags", [])), data.get("source") or None) if body else None
     body = path.read_text(encoding="utf-8")
-    return (path.stem, body, [], None) if body.strip() else None
+    first = body.lstrip().splitlines()[0] if body.strip() else ""
+    title = first.lstrip("#").strip() if first.startswith("#") else path.stem   # markdown "# Title" wins
+    return (title, body, [], None) if body.strip() else None
 
 
 def ingest_folder(cmd: IngestFolder, ctx: Context) -> dict:

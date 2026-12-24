@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-24",
+  "k": 5,
+  "embed_model": "BAAI/bge-small-en-v1.5",
+  "vector_max_distance": 0.45,
+  "cases": 30,
+  "summary": {
+    "keyword": {
+      "paraphrase": {
+        "n": 13,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "exact": {
+        "n": 9,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "vi": {
+        "n": 5,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "none": {
+        "n": 3,
+        "refusal": 1.0
+      },
+      "all": {
+        "n": 27,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      }
+    },
+    "vector": {
+      "paraphrase": {
+        "n": 13,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "exact": {
+        "n": 9,
+        "hit@1": 0.889,
+        "hit@5": 1.0,
+        "mrr": 0.944
+      },
+      "vi": {
+        "n": 5,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "none": {
+        "n": 3,
+        "refusal": 0.667
+      },
+      "all": {
+        "n": 27,
+        "hit@1": 0.963,
+        "hit@5": 1.0,
+        "mrr": 0.981
+      }
+    },
+    "hybrid": {
+      "paraphrase": {
+        "n": 13,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "exact": {
+        "n": 9,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "vi": {
+        "n": 5,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      },
+      "none": {
+        "n": 3,
+        "refusal": 0.667
+      },
+      "all": {
+        "n": 27,
+        "hit@1": 1.0,
+        "hit@5": 1.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "misses": []
+}

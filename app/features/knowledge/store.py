@@ -49,9 +49,19 @@ def add_note(s: Session, user_id: int, kb: str, title: str, body: str, source_ty
     return note, chunks
 
 
+# Question words that match almost every note; OR-ing them makes "not in your notes" impossible (K2 eval).
+STOPWORDS = frozenset("""
+a an and are as at be best but by can could did do does for from had has have how i if in is it its
+me my of on or should that the their them then there these they this to was what when where which who
+why will with would you your
+anh bao bạn các cách cái có của cho chưa đã để được gì hay hãy không là làm lúc mà mấy nào này nên
+nhiêu những như ở ra sao thì thế trong và về vì với
+""".split())
+
+
 def fts_query(question: str) -> str:
-    """User text → safe FTS5 query: every word quoted, OR-ed (no FTS syntax from the user gets through)."""
-    words = [w for w in re.findall(r"\w+", question.lower()) if len(w) > 1]
+    """User text → safe FTS5 query: content words quoted, OR-ed (no FTS syntax from the user gets through)."""
+    words = [w for w in re.findall(r"\w+", question.lower()) if len(w) > 1 and w not in STOPWORDS]
     return " OR ".join(f'"{w}"' for w in dict.fromkeys(words))
 
 

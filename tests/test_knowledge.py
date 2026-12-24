@@ -57,8 +57,8 @@ def test_rrf_prefers_items_found_by_both():
 
 
 def test_fts_query_neutralises_fts_syntax():
-    assert store.fts_query('E5 OR "x" NEAR(a b)*; DROP') == '"e5" OR "or" OR "near" OR "drop"'
-    assert store.fts_query("?!") == ""
+    assert store.fts_query('E5 OR "x" NEAR(a b)*; DROP') == '"e5" OR "near" OR "drop"'
+    assert store.fts_query("?!") == "" and store.fts_query("how do I") == ""
 
 
 def test_ingest_dedupes_and_ask_cites_own_note(kb, alice):
@@ -120,6 +120,7 @@ def test_ingest_folder_reads_json_and_markdown(kb, alice, tmp_path):
     r = run(IngestFolder(path=str(folder)), Caller(alice, "admin"))
     assert (r["indexed"], r["skipped"], r["errors"]) == (2, 1, [])
     assert run(IngestFolder(path=str(folder)), Caller(alice, "admin"))["skipped"] == 3
+    assert run(Ask(question="ease factor 2.5"), Caller(alice, "admin")).sources[0]["title"] == "SM-2"
 
 
 def test_web_notes_and_ask(kb, alice, monkeypatch):
