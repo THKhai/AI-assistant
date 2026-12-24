@@ -27,7 +27,14 @@ services:
       retries: 3
       start_period: 20s
     networks:
+      - edge        # Traefik (homelab infra) routes ai.kaitr.dev here; no published ports
       - internal
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=edge
+      - traefik.http.routers.ai.rule=Host(`ai.kaitr.dev`)
+      - traefik.http.routers.ai.entrypoints=web
+      - traefik.http.services.ai.loadbalancer.server.port=8000
 
   # ── Cloudflare Tunnel ─────────────────────────────────────
   # Quick tunnel (random *.trycloudflare.com URL, no domain/token needed):
@@ -49,6 +56,8 @@ services:
       - tunnel
 
 networks:
+  edge:
+    external: true   # created by the infra stack (Traefik); on a dev PC: docker-compose.dev.yml drops it
   internal:
     driver: bridge
 

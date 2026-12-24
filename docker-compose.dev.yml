@@ -13,3 +13,4 @@ services:
       - ENVIRONMENT=dev
     ports:
       - "127.0.0.1:8000:8000"
+    networks: !override [internal]   # no Traefik "edge" network on a dev PC
