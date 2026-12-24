@@ -209,9 +209,6 @@ h3.sub-head { font: 500 20px/1.2 var(--serif); margin: 4px 0 12px; }
 #qr-container { background: #fff; display: inline-block; padding: 12px; border-radius: var(--radius); margin: 4px 0 16px; }
 .secret-key { font-family: ui-monospace, Consolas, monospace; color: var(--marker); user-select: all; font-size: 13px; word-break: break-all; }
 .code-input { max-width: 220px; text-align: center; font-size: 22px; letter-spacing: .35em; }
-#flowchart-view .panel-inner { max-width: 1280px; }
-#flowchart-view .mermaid { padding: 24px; overflow-x: auto; }
-#flowchart-view .mermaid svg { max-width: 100%; height: auto; }
 
 /* ── Mobile ── */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -234,19 +231,6 @@ h3.sub-head { font: 500 20px/1.2 var(--serif); margin: 4px 0 12px; }
   .index-card { transition: none; }
 }
 </style>
-<script type="module">
-  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-  mermaid.initialize({
-    startOnLoad: false, theme: 'base', darkMode: true,
-    themeVariables: {
-      fontFamily: 'Be Vietnam Pro, sans-serif', background: '#19232a',
-      primaryColor: '#212d35', primaryTextColor: '#ece6d8', primaryBorderColor: '#2a363e',
-      lineColor: '#808b90', secondaryColor: '#19232a', tertiaryColor: '#131b20',
-      clusterBkg: '#131b20', clusterBorder: '#2a363e', edgeLabelBackground: '#212d35',
-    },
-  });
-  window._mermaid = mermaid;
-</script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs/qrcode.min.js"></script>
 </head>
 <body>
@@ -298,7 +282,6 @@ h3.sub-head { font: 500 20px/1.2 var(--serif); margin: 4px 0 12px; }
     <div class="section-label">Admin</div>
     <button class="nav-btn" id="btn-users" onclick="showUsers()"><span class="material-symbols-rounded">group</span><span class="nav-text">Users</span></button>
     <button class="nav-btn" id="btn-gendb" onclick="runGenDB()"><span class="material-symbols-rounded">database</span><span class="nav-text">Run migrations</span></button>
-    <button class="nav-btn" id="btn-flow" onclick="showFlowChart()"><span class="material-symbols-rounded">account_tree</span><span class="nav-text">System map</span></button>
   </div>
 
   <div class="sidebar-bottom">
@@ -334,88 +317,6 @@ h3.sub-head { font: 500 20px/1.2 var(--serif); margin: 4px 0 12px; }
     <div class="input-hint">Enter sends. Shift+Enter adds a line.</div>
   </div>
 
-  <!-- Flowchart view -->
-  <div id="flowchart-view" class="panel">
-    <div class="panel-inner">
-      <div class="panel-header">
-        <h2 class="headline">System Architecture</h2>
-        <p>How the Telegram bot, the web app and the core services talk to each other.</p>
-      </div>
-      <div class="mermaid card">
-flowchart TD
-    U(["📱 iPhone / Telegram"])
-    UB(["🖥 Browser"])
-
-    subgraph Entry ["main.py - parallel threads"]
-        direction LR
-        BOT["bot/handler.py\npolling - Thread 2"]
-        WEB["web/app.py\nFastAPI - Thread 1"]
-    end
-
-    subgraph Router ["Routing and Sessions"]
-        ROUTER["bot/router.py"]
-        WSESS["web sessions dict\nsession_id to PlannerSession"]
-    end
-
-    subgraph Core ["src/core/"]
-        LLM["llm.py\nDeepSeek API\nOpenAILike singleton"]
-        RAG["query.py\nRAG engine"]
-        INGEST["ingest.py\nJSON indexer"]
-        EMB["embedder.py\nbge-small-en-v1.5"]
-        MIGRATE["migrate.py\nmigration runner"]
-        AUTH["auth.py\nJWT + refresh + TOTP\nrate limiting"]
-    end
-
-    subgraph Modules ["src/modules/"]
-        PLANNER["planner.py\nPlannerSession\nmonthly, weekly, daily, evening"]
-    end
-
-    subgraph Storage ["Storage"]
-        CHROMA[("ChromaDB\nvector store")]
-        SQLITE[("SQLite\nplans, tasks, chats\nusers, tokens, audit")]
-        LOGS["data/logs/app.log"]
-        SQLFILES["data/migrations/\n*.sql"]
-    end
-
-    U -->|sends message| BOT
-    UB -->|HTTPS via cookie auth| WEB
-
-    BOT -->|/daily /weekly etc| ROUTER
-    ROUTER --> PLANNER
-    ROUTER -->|/ask| RAG
-
-    WEB -->|POST /api/start, /api/reply| WSESS
-    WSESS --> PLANNER
-    WEB -->|POST /api/chat| LLM
-    WEB -->|POST /api/ask| RAG
-    WEB -->|POST /api/gendb| MIGRATE
-    WEB --- AUTH
-
-    PLANNER -->|chat + history| LLM
-    LLM -->|answer| PLANNER
-    PLANNER --> SQLITE
-
-    RAG --> EMB
-    EMB --> CHROMA
-    CHROMA -->|top-k chunks| RAG
-    RAG --> LLM
-
-    SQLFILES --> MIGRATE
-    MIGRATE --> SQLITE
-    AUTH --> SQLITE
-
-    INGEST --> EMB
-    INGEST --> SQLITE
-
-    BOT -.-> LOGS
-    WEB -.-> LOGS
-    LLM -.-> LOGS
-    MIGRATE -.-> LOGS
-      </div>
-    </div>
-  </div>
-
-  <!-- Change Password panel -->
   <div id="panel-password" class="panel">
     <div class="panel-inner">
       <div class="panel-header">
@@ -589,7 +490,6 @@ function showChatView() {
   document.getElementById('messages').style.display = 'flex';
   document.getElementById('input-bar').style.display = 'block';
 }
-function showFlowView() { showPanel('flowchart-view'); }
 function showPanel(id) {
   hideAllViews();
   document.getElementById(id).style.display = 'block';
@@ -739,15 +639,6 @@ async function runGenDB() {
     addMsg('assistant', data?.message || 'Done.', data?.error);
   } catch { addMsg('assistant', 'Could not reach the server.', true); }
   setBusy(false);
-}
-
-let _flowRendered = false;
-async function showFlowChart() {
-  setHeader('account_tree', 'System Flow'); setActive('btn-flow'); closeSidebar(); showFlowView();
-  if (!_flowRendered && window._mermaid) {
-    await window._mermaid.run({ querySelector: '#flowchart-view .mermaid' });
-    _flowRendered = true;
-  }
 }
 
 // ── Account: Change Password ──
@@ -939,14 +830,15 @@ async function showToday() {
   content.classList.remove('card');
   content.innerHTML = `
     <h3 class="sub-head">Today</h3>
-    ${b.tasks.length ? `<ul class="rows">${b.tasks.map(task).join('')}</ul>` : '<p class="empty"><b>Nothing planned today.</b> Start a daily plan to add tasks.</p>'}
+    ${b.tasks.length ? `<ul class="rows">${b.tasks.map(task).join('')}</ul>` : `<p class="empty"><b>Nothing planned today.</b> ${currentUser.role === 'admin' ? 'Start a daily plan to add tasks.' : 'Tasks you plan for today show up here.'}</p>`}
     <h3 class="sub-head">Goals</h3>
     ${b.goals.length ? `<ul class="rows">${b.goals.map(goal).join('')}</ul>` : '<p class="empty"><b>No goals yet.</b> Goals with a deadline show their pace here.</p>'}`;
 }
 async function taskAction(id, action) {
   const data = await apiPost(`/api/tasks/${id}/${action}`, {});
-  if (data && data.detail) showAlert('today-alert', typeof data.detail === 'string' ? data.detail : 'Error.', 'error');
-  showToday();
+  await showToday();
+  if (data && data.detail) showAlert('today-alert', typeof data.detail === 'string' ? data.detail : 'That did not save. Try again.', 'error');
+  else if (data) showAlert('today-alert', action === 'done' ? `Done: ${data.title}.` : `Started: ${data.title}.`, 'success');
 }
 
 async function restoreUser(username) {
@@ -1096,7 +988,8 @@ function addMsg(role, text, isError) {
   const box = document.getElementById('messages');
   const bubble = document.createElement('div');
   bubble.className = isError ? 'msg error' : `msg ${role}`;
-  bubble.textContent = text;
+  if (role === 'assistant' && !isError) bubble.innerHTML = esc(text).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
+  else bubble.textContent = text;
 
   if (role === 'system' && !isError) {
     box.appendChild(bubble);
