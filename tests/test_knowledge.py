@@ -135,3 +135,6 @@ def test_web_notes_and_ask(kb, alice, monkeypatch):
     assert r.status_code == 201 and r.json()["chunks"] >= 1
     r = c.post("/api/ask", json={"question": "error E5?"})
     assert r.status_code == 200 and r.json()["sources"][0]["title"] == AC_NOTE[0]
+    assert r.json()["answer"] == "web answer [1]"
+    notes = c.get("/api/notes").json()
+    assert [(n["title"], n["chunks"], n["cards"]) for n in notes] == [(AC_NOTE[0], 1, 0)]

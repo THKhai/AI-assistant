@@ -31,6 +31,7 @@ def build_bus() -> Bus:
         bus.register(cmd_type, handler, allow=admin_only)
     bus.register(knowledge.Ask, knowledge.ask, allow=signed_in)                 # demo: shared sample notes + quota
     bus.register(knowledge.IngestNote, knowledge.ingest_note, allow=not_demo)
+    bus.register(knowledge.ListNotes, knowledge.list_notes, allow=not_demo)
     bus.register(knowledge.IngestFolder, knowledge.ingest_folder, allow=admin_only)   # reads a server folder
     for cmd_type, handler in recall.HANDLERS.items():                       # own cards only (user_id scoped)
         bus.register(cmd_type, handler, allow=not_demo)

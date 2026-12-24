@@ -597,7 +597,7 @@ async def ask_kb(req: AskReq, caller: dict = Depends(_caller)):
     await asyncio.to_thread(_charge_llm, caller)          # 429 before any paid call
     try:
         out = await get_bus().dispatch(Ask(question=req.question), Caller(caller["id"], caller["role"]))
-        return {"message": out.message, "sources": out.sources}
+        return {"message": out.message, "answer": out.answer, "sources": out.sources}
     except Exception as exc:
         return _api_error(exc)
 
@@ -607,6 +607,17 @@ class NoteReq(BaseModel):
     text: str
     tags: list[str] = []
     uri: str | None = None
+
+
+@app.get("/api/notes")
+async def list_notes(caller: dict = Depends(_caller)):
+    from app.bootstrap import get_bus
+    from app.bus import Caller, Forbidden
+    from app.features.knowledge.commands import ListNotes
+    try:
+        return await get_bus().dispatch(ListNotes(), Caller(caller["id"], caller["role"]))
+    except Forbidden:
+        raise HTTPException(status_code=403, detail="Not available in the demo.")
 
 
 @app.post("/api/notes", status_code=201)
@@ -653,7 +664,7 @@ _AUTH_HEAD = """<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400..600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block">
 <link rel="stylesheet" href="/static/theme.css">"""
 

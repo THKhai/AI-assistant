@@ -114,4 +114,19 @@ def ask(cmd: Ask, ctx: Context) -> AskOut:
     return AskOut(**result, message=answering.format_message(result))
 
 
-HANDLERS = {IngestNote: ingest_note, IngestFolder: ingest_folder, Ask: ask}
+class ListNotes(Command):
+    """The caller's own notes, newest first, with chunk and card counts (web library)."""
+
+
+def list_notes(cmd: ListNotes, ctx: Context) -> list[dict]:
+    from sqlalchemy import text
+    rows = ctx.uow.session.execute(text("""
+        SELECT n.id, n.title, n.source_type, n.tags, n.created_at,
+               (SELECT COUNT(*) FROM note_chunks c WHERE c.note_id = n.id AND c.deleted = 0) AS chunks,
+               (SELECT COUNT(*) FROM cards k WHERE k.note_id = n.id AND k.deleted = 0) AS cards
+        FROM notes n WHERE n.user_id = :uid AND n.kb = 'personal' AND n.deleted = 0
+        ORDER BY n.id DESC"""), {"uid": ctx.user.id}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+HANDLERS = {IngestNote: ingest_note, IngestFolder: ingest_folder, Ask: ask, ListNotes: list_notes}
