@@ -3,6 +3,7 @@ name: Deploy
 on:
   push:
     branches: [master]
+  workflow_dispatch:   # gh workflow run Deploy (e.g. after gh secret set TELEGRAM_BOT_TOKEN)
 
 jobs:
   deploy:
