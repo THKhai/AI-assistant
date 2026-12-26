@@ -15,8 +15,8 @@ from src.bot import scheduler
 
 log = get_logger("bot")
 
-UNLINKED = ("This bot is not linked to your app account yet, so it cannot read your notes. "
-            "Set BOT_OWNER_USERNAME to your username in the bot's .env and restart it.")
+UNLINKED = ("Bot chưa được gắn với tài khoản app của bạn nên chưa đọc được ghi chú. "
+            "Đặt BOT_OWNER_USERNAME bằng username của bạn trong .env của bot rồi khởi động lại.")
 
 
 async def caller(update: Update) -> Caller:

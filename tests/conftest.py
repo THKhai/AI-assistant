@@ -2,11 +2,18 @@
 from __future__ import annotations
 
 import sqlite3
+import tempfile
+from pathlib import Path
 
 import pytest
 
-from src.core import config, db, migrate
-from src.core.services import user_service
+# before anything calls get_logger: tests log to a temp folder, never to the real data/logs/app.log (QC 2026-12-26)
+from src.core import logger as _logger
+_logger._LOG_DIR = Path(tempfile.mkdtemp(prefix="ha-test-logs-"))
+_logger._LOG_FILE = _logger._LOG_DIR / "app.log"
+
+from src.core import config, db, migrate  # noqa: E402
+from src.core.services import user_service  # noqa: E402
 
 
 @pytest.fixture()
