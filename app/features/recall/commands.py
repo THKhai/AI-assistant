@@ -15,7 +15,7 @@ from sqlmodel import select
 
 from app.bus import Command, Context
 from app.features.goals.service import InvalidStateError, NotFoundError
-from app.features.recall.sm2 import GRADES, Schedule, review
+from app.features.recall.sm2 import AGAIN_MINUTES, GRADES, Schedule, review
 from src.core import config
 from src.core.models import Card, Note, NoteChunk, Review
 
@@ -172,7 +172,7 @@ def grade_card(cmd: GradeCard, ctx: Context) -> CardOut:
     grade = GRADES[cmd.grade]
     nxt = review(Schedule(row.ease, row.interval_days, row.repetitions), grade)
     row.ease, row.interval_days, row.repetitions = nxt.ease, nxt.interval_days, nxt.repetitions
-    row.due_at = now + timedelta(days=nxt.interval_days)
+    row.due_at = now + (timedelta(days=nxt.interval_days) if nxt.interval_days else timedelta(minutes=AGAIN_MINUTES))
     row.sent_at, row.last_reviewed_at, row.updated_at = None, now, datetime.utcnow()
     ctx.uow.session.add(row)
     ctx.uow.session.add(Review(user_id=ctx.user.id, card_id=row.id, grade=grade, reviewed_at=now))

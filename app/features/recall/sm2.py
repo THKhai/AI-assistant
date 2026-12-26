@@ -1,12 +1,17 @@
 """SM-2 spaced repetition (Wozniak, 1987). Pure function, no DB, no clock.
 
-grade 0-5: < 3 = forgotten (start over tomorrow), 3 = hard, 4 = good, 5 = easy.
+grade 0-5: < 3 = forgotten, 3 = hard, 4 = good, 5 = easy.
+Owner's tweaks (2026-12-26), so a low grade comes back sooner than a high one from the first answer:
+- forgotten: interval 0 = again later today (the caller schedules AGAIN_MINUTES), not tomorrow
+- easy on a card's first successful answer: 4 days instead of 1
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 MIN_EASE = 1.3
+AGAIN_MINUTES = 10     # interval 0 → ask again this many minutes later
+FIRST_EASY_DAYS = 4
 
 # Telegram / web buttons → SM-2 grades
 GRADES = {"again": 1, "hard": 3, "good": 4, "easy": 5}
@@ -24,7 +29,8 @@ def review(s: Schedule, grade: int) -> Schedule:
         raise ValueError("grade must be 0..5")
     ease = max(MIN_EASE, s.ease + 0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02))
     if grade < 3:
-        return Schedule(ease=ease, interval_days=1, repetitions=0)
+        return Schedule(ease=ease, interval_days=0, repetitions=0)
     reps = s.repetitions + 1
-    interval = 1 if reps == 1 else 6 if reps == 2 else round(s.interval_days * ease)
+    first = FIRST_EASY_DAYS if grade == 5 else 1
+    interval = first if reps == 1 else 6 if reps == 2 else round(s.interval_days * ease)
     return Schedule(ease=ease, interval_days=interval, repetitions=reps)

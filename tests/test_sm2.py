@@ -22,9 +22,15 @@ def test_easy_raises_ease_hard_lowers_it():
 def test_forgetting_resets_and_ease_has_a_floor():
     s = Schedule(ease=1.35, interval_days=40, repetitions=6)
     r = review(s, 1)
-    assert (r.interval_days, r.repetitions, r.ease) == (1, 0, MIN_EASE)
+    assert (r.interval_days, r.repetitions, r.ease) == (0, 0, MIN_EASE)   # 0 = again in AGAIN_MINUTES
 
 
 def test_bad_grade_rejected():
     with pytest.raises(ValueError):
         review(NEW, 6)
+
+
+def test_first_answer_spreads_by_grade():
+    # owner 2026-12-26: again 10 min, hard/good 1 day, easy 4 days on the first answer
+    assert [review(NEW, g).interval_days for g in (1, 3, 4, 5)] == [0, 1, 1, 4]
+    assert review(review(NEW, 5), 4).interval_days == 6

@@ -60,6 +60,6 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None
             return
         card = await get_bus().dispatch(GradeCard(card_id=int(card_id), grade=action), me)
         label = dict(GRADE_LABELS)[action]
-        await q.edit_message_text(f"🧠 {card.question}\n\n💡 {card.answer}\n\n{label} → ôn lại sau {card.interval_days} ngày.")
+        await q.edit_message_text(f"🧠 {card.question}\n\n💡 {card.answer}\n\n{label} → ôn lại sau {f'{card.interval_days} ngày' if card.interval_days else '10 phút'}.")
     except (NotFoundError, InvalidStateError) as exc:
         await q.edit_message_text(f"Không làm được: {exc}")

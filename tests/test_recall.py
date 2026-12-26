@@ -71,6 +71,9 @@ def test_due_card_is_asked_once_then_graded(env, alice):
     assert run(c.GetCard(card_id=card.id), me).interval_days == 1
     clock["now"] += timedelta(hours=c.AWAIT_HOURS)
     assert run(c.NextDueCard(), me) is None                    # graded → not due for a day
+    clock["now"] += timedelta(days=1)
+    again = run(c.GradeCard(card_id=card.id, grade="again"), me)
+    assert again.interval_days == 0 and again.due_at == clock["now"] + timedelta(minutes=10)   # owner: again = 10 min
 
 
 def test_unanswered_card_stops_blocking_after_await_window(env, alice):
@@ -131,7 +134,7 @@ def test_telegram_buttons_show_then_grade(env, alice, monkeypatch):
     press(f"card:{card.id}:show")
     assert card.answer in edits[-1][0] and edits[-1][1].inline_keyboard[0][1].callback_data == f"card:{card.id}:hard"
     press(f"card:{card.id}:easy")
-    assert edits[-1][0].endswith("Dễ → ôn lại sau 1 ngày.")
+    assert edits[-1][0].endswith("Dễ → ôn lại sau 4 ngày.")   # first easy = 4 days
 
 
 async def _dispatch(run, cmd, user):
