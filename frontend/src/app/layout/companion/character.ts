@@ -5,7 +5,7 @@ import type { Mood } from '../../core/companion';
 /**
  * The assistant's body: Thursday, a "Mochi-Bot" cat. One soft cream blob (head and body overlap, no joints),
  * hovering above the floor; a glossy black visor whose LED face is drawn on a CanvasTexture; cyan-lined ears,
- * an amber crystal horn on a gold base, two round flaps (one waves), a short fat tail, a THURSDAY tag, and a
+ * two round flaps (one waves), a short fat tail, a THURDAY tag, and a
  * small cyan crystal floating by the waving flap. Lit by a RoomEnvironment PMREM, a hemisphere and a rim.
  *
  * Every motion is a target the parts ease towards each frame (exponential follow), so a mood change
@@ -30,8 +30,6 @@ export class Character {
   private tail = new THREE.Group();
   private gem = new THREE.Group();
   private gemOrbit = new THREE.Group();
-  private horn!: THREE.Mesh;
-  private hornLight!: THREE.PointLight;
   private shadow!: THREE.Mesh;
   private face!: CanvasRenderingContext2D;
   private faceTex!: THREE.CanvasTexture;
@@ -130,26 +128,27 @@ export class Character {
     for (const [y, r, tube, mat] of [[-0.38, 0.482, 0.03, teal], [-0.35, 0.49, 0.009, gold], [-0.41, 0.478, 0.009, gold]] as const) {
       add(this.root, new THREE.TorusGeometry(r, tube, 12, 72), mat, [0, y, 0], [Math.PI / 2, 0, 0], [1, 0.935, 1]);
     }
-    // THURSDAY tag: a hex plate with a thick gold rim, hung from the collar by a ring
+    // THURDAY tag: a hex plate with a thick gold rim, hung from the collar by a ring
     add(this.root, new THREE.TorusGeometry(0.032, 0.009, 8, 24), gold, [0, -0.43, 0.465], [0, Math.PI / 2, 0]);
     const tag = new THREE.Group();
     tag.position.set(0, -0.56, 0.535);
     tag.rotation.x = -0.32;
+    tag.scale.setScalar(1.35);
     add(tag, new THREE.CylinderGeometry(0.13, 0.13, 0.03, 6), crystal(0x9ff6ff, 0.2), [0, 0, 0], [Math.PI / 2, Math.PI / 2, 0], [1, 1, 0.68]);
     add(tag, new THREE.TorusGeometry(0.13, 0.016, 8, 6), gold, [0, 0, 0.004], [0, 0, 0], [1, 0.68, 1]);
-    const [tg, tagTex] = this.canvasTexture(256, 96);
+    const [tg, tagTex] = this.canvasTexture(512, 176);
     tg.fillStyle = '#0b3d47';
-    tg.font = '800 44px system-ui, sans-serif';
+    tg.font = '900 88px system-ui, sans-serif';
     tg.textAlign = 'center';
     tg.textBaseline = 'middle';
-    tg.fillText('THURSDAY', 128, 50);
+    tg.fillText('THURDAY', 256, 92, 480);
     tagTex.needsUpdate = true;
     tagTex.anisotropy = 4;
-    add(tag, new THREE.PlaneGeometry(0.2, 0.075), new THREE.MeshBasicMaterial({ map: tagTex, transparent: true, depthWrite: false }), [0, 0, 0.018]);
+    add(tag, new THREE.PlaneGeometry(0.22, 0.076), new THREE.MeshBasicMaterial({ map: tagTex, transparent: true, depthWrite: false }), [0, 0, 0.018]);
     add(tag, new THREE.CylinderGeometry(0.006, 0.006, 0.05, 8), gold, [0, 0.105, -0.01]);   // link up to the ring
     this.root.add(tag);
 
-    // head: helmet, ears with glowing inner, visor with the LED face, horn
+    // head: helmet, ears with glowing inner, visor with the LED face
     this.head.position.y = 0.12;
     add(this.head, sphere, cream, [0, 0, 0], [0, 0, 0], [0.74, 0.62, 0.66]);
     const earShape = (w: number, h: number) => {
@@ -183,15 +182,6 @@ export class Character {
     add(this.head, new THREE.SphereGeometry(1, 48, 32, Math.PI / 2 - 1.3, 2.6, Math.PI / 2 - 1.2, 2.4),
       new THREE.MeshBasicMaterial({ map: this.faceTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
       vis, [0, 0, 0], [0.643, 0.473, 0.423]);
-    add(this.head, new THREE.CylinderGeometry(0.1, 0.14, 0.07, 48), gold, [0, 0.6, 0.06], [-0.12, 0, 0]);
-    add(this.head, new THREE.TorusGeometry(0.105, 0.02, 12, 48), gold, [0, 0.64, 0.065], [Math.PI / 2 - 0.12, 0, 0]);
-    const hornProfile = [[0, 0], [0.085, 0.02], [0.1, 0.1], [0.075, 0.22], [0.035, 0.31], [0, 0.36]].map(([r, y]) => new THREE.Vector2(r, y));
-    this.horn = add(this.head, new THREE.LatheGeometry(hornProfile, 7), new THREE.MeshPhysicalMaterial({
-      color: C.amber, emissive: 0xff8a00, emissiveIntensity: 0.6, roughness: 0.06, metalness: 0.1, clearcoat: 1, ior: 1.7,
-      transparent: true, opacity: 0.93, flatShading: true }), [0, 0.64, 0.065], [-0.12, 0.2, 0], [1.2, 1.25, 1.2]);
-    this.hornLight = new THREE.PointLight(C.amber, 0.3, 2.2, 2);
-    this.hornLight.position.set(0, 0.85, 0.25);
-    this.head.add(this.hornLight);
     this.root.add(this.head);
 
     // floating cyan crystal by the waving flap: faceted shell, bright core, fine edges, two orbiting sparks
@@ -295,8 +285,12 @@ export class Character {
     g.shadowColor = 'rgba(0,224,255,0.9)';
     g.shadowBlur = 14;
     g.fillStyle = ink;
-    g.beginPath(); g.moveTo(244, 214); g.quadraticCurveTo(256, 210, 268, 214); g.quadraticCurveTo(262, 228, 256, 230); g.quadraticCurveTo(250, 228, 244, 214); g.fill();
-    if (talk > 0.04) { g.beginPath(); g.ellipse(256, 252, 9 + talk * 6, 3 + talk * 11, 0, 0, Math.PI * 2); g.fill(); }
+    g.beginPath(); g.moveTo(246, 204); g.quadraticCurveTo(256, 201, 266, 204); g.quadraticCurveTo(261, 215, 256, 217); g.quadraticCurveTo(251, 215, 246, 204); g.fill();
+    if (talk > 0.04) { g.beginPath(); g.ellipse(256, 232, 9 + talk * 6, 3 + talk * 8, 0, 0, Math.PI * 2); g.fill(); }
+    else {   // closed mouth: a short soft line, curving up when happy
+      g.strokeStyle = ink; g.lineWidth = 8; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(232, 228); g.quadraticCurveTo(256, happy ? 244 : 236, 280, 228); g.stroke();
+    }
     g.restore();
     if (blush > 0.02) {
       g.fillStyle = `rgba(255,140,175,${(blush * 0.5).toFixed(2)})`;
@@ -435,15 +429,13 @@ export class Character {
     this.flaps[0].rotation.z = -0.55 + breathe;
     this.flaps[1].rotation.z = 0.6 + s.raise * 1.6 + (still ? 0 : Math.sin(t * 6) * s.wave);
 
-    // tail wags (faster when happy); gem floats and turns; horn glows while thinking
+    // tail wags (faster when happy); gem floats and turns
     const wag = m === 'happy' ? 5 : 1.4;
     this.tail.rotation.y = still ? 0 : Math.sin(t * wag) * 0.3;
     this.tail.rotation.z = still ? 0 : Math.sin(t * wag * 0.6 + 1) * 0.1;
     this.gem.position.y = -0.05 + (still ? 0 : Math.sin(t * 1.3 + 2) * 0.07);
     this.gem.rotation.y = still ? 0.5 : t * 0.5;
     this.gemOrbit.rotation.y = still ? 0 : -t * 1.6;   // sparks circle against the gem's turn
-    (this.horn.material as THREE.MeshStandardMaterial).emissiveIntensity = s.glow * 1.4;
-    this.hornLight.intensity = s.glow * 0.8;
 
     this.drawFace(s.open, s.lookX, s.lookY, s.talk, s.happy > 0.5, s.blush);
   }
