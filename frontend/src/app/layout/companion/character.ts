@@ -1,14 +1,19 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Mood } from '../../core/companion';
 
 /**
- * The assistant's body: a small desk robot built from primitives (no model files to load).
+ * The assistant's body: a small desk robot built from primitives. If MODEL_URL exists (a .glb made from the
+ * character art), it replaces the primitives; the robot stays as the fallback when the file is missing.
  * Paper-white shell, ink visor with marker-yellow eyes and mouth, an antenna bulb that glows while it thinks.
  *
  * Every motion is a target the parts ease towards each frame (exponential follow), so a mood change
  * mid-gesture never jumps. Reduced motion: no idle loop; one frame is drawn when something changes.
  */
 const C = { paper: 0xece6d8, ink: 0x10171b, marker: 0xf4d35e, coral: 0xee8a72, seam: 0xb9b2a3 };
+
+const MODEL_URL = 'companion/thursday.glb';   // frontend/public/companion/thursday.glb
+const FLOOR = -1.62, MODEL_HEIGHT = 3.0;
 
 const follow = (cur: number, target: number, rate: number, dt: number) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 
@@ -24,6 +29,7 @@ export class Character {
   private bulb!: THREE.Mesh;
   private bulbLight!: THREE.PointLight;
   private hands: THREE.Mesh[] = [];
+  private model?: THREE.Object3D;
   private cheeks: THREE.Mesh[] = [];
   private mood: Mood = 'idle';
   private moodSince = 0;
@@ -47,6 +53,28 @@ export class Character {
     this.light();
     this.build();
     this.scene.add(this.root);
+    void this.loadModel();
+  }
+
+  /** Swap the primitives for the .glb when it loads; any failure (404, SPA fallback HTML) keeps the robot. */
+  private async loadModel() {
+    let gltf;
+    try { gltf = await new GLTFLoader().loadAsync(MODEL_URL); }
+    catch { return; }
+    if (this.disposed) return;
+    const m = gltf.scene;
+    // shortcut: unrigged mesh assumed (image-to-3D export); moods move the whole body. Use gltf.animations + AnimationMixer once the model is rigged.
+    const box = new THREE.Box3().setFromObject(m);
+    const size = box.getSize(new THREE.Vector3());
+    const k = MODEL_HEIGHT / (size.y || 1);
+    m.scale.setScalar(k);
+    const c = box.getCenter(new THREE.Vector3());
+    m.position.set(-c.x * k, FLOOR - box.min.y * k, -c.z * k);
+    for (const o of [...this.root.children]) o.visible = false;
+    this.model = new THREE.Group();
+    this.model.add(m);
+    this.root.add(this.model);
+    this.renderStill();
   }
 
   private light() {
@@ -280,6 +308,13 @@ export class Character {
     this.head.rotation.y = s.yaw;
     this.head.rotation.x = -s.pitch;
     this.head.rotation.z = m === 'thinking' ? 0.08 : 0;
+    if (this.model) {
+      // whole body turns (less than a head would) and breathes; talking adds a small syllable pulse
+      this.model.rotation.y = s.yaw * 0.6;
+      this.model.rotation.x = -s.pitch * 0.4;
+      this.model.rotation.z = m === 'thinking' ? 0.06 : 0;
+      this.model.scale.y = 1 + (m === 'talking' ? (s.mouthH - 0.8) * 0.012 : 0);
+    }
     for (const e of this.eyes) e.scale.set(s.eyeW, s.eyeH, 1);
     this.mouth.scale.set(s.mouthH, s.mouthW, 1);     // capsule lies on its side: x = height, y = width
     (this.bulb.material as THREE.MeshStandardMaterial).emissiveIntensity = s.glow * 2;
