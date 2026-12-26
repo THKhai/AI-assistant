@@ -40,11 +40,9 @@ def run_web():
     uvicorn.run(app, host=HOST, port=8000, **ssl_kwargs)
 
 
-def _dispatch_as_admin(cmd):
-    """CLI → bus as the owner (BOT_OWNER_USERNAME) or else the first admin."""
-    import asyncio
+def _owner():
+    """The CLI's caller: the owner (BOT_OWNER_USERNAME) or else the first admin."""
     from sqlmodel import Session, select
-    from app.bootstrap import get_bus
     from app.bus import Caller
     from src.core import config
     from src.core.db import get_engine
@@ -56,7 +54,24 @@ def _dispatch_as_admin(cmd):
         admin = s.exec(q.order_by(User.id)).first()
     if admin is None:
         sys.exit("no admin user: create one first")
-    return asyncio.run(get_bus().dispatch(cmd, Caller(admin.id, "admin")))
+    return Caller(admin.id, "admin")
+
+
+def _dispatch_as_admin(cmd):
+    import asyncio
+    from app.bootstrap import get_bus
+    return asyncio.run(get_bus().dispatch(cmd, _owner()))
+
+
+def run_agent(text: str):
+    """E1.1 try-out: one turn of the tool agent as the owner (real DeepSeek; writes go to your DB)."""
+    from datetime import date
+    from app.features.agent import graph
+    out = graph.run(_owner(), text, graph.deepseek(), date.today().isoformat())
+    sys.stdout.reconfigure(encoding="utf-8")   # Windows consoles default to cp1252; answers are often Vietnamese
+    print(out["answer"])
+    if out["tools"]:
+        print(f"\nTools: {', '.join(out['tools'])}")
 
 
 def run_ingest():
@@ -108,7 +123,7 @@ if __name__ == "__main__":
     elif cmd == "demo-reset":
         init_db()
         run_demo_reset()
-    elif cmd in ("bot", "web", "both", "ingest", "ingest-demo", "ask"):
+    elif cmd in ("bot", "web", "both", "ingest", "ingest-demo", "ask", "agent"):
         _validate_config()
         init_db()
         if cmd == "bot":
@@ -123,6 +138,8 @@ if __name__ == "__main__":
             run_ingest_demo()
         elif cmd == "ask" and len(sys.argv) > 2:
             run_ask(" ".join(sys.argv[2:]))
+        elif cmd == "agent" and len(sys.argv) > 2:
+            run_agent(" ".join(sys.argv[2:]))
     else:
         print("Usage:")
         print("  python main.py both         — start Telegram bot + web UI together (default)")
@@ -130,6 +147,7 @@ if __name__ == "__main__":
         print("  python main.py web          — start web UI only  (http://localhost:8000)")
         print("  python main.py ingest       — index all JSON files in data/raw/")
         print('  python main.py ask "..."    — ask a question (CLI mode)')
+        print('  python main.py agent "..."  — one turn of the tool agent as the owner (E1.1)')
         print("  python main.py migrate      — apply pending DB migrations")
         print("  python main.py ingest-demo  — index data/demo/ into the demo collection (RAG for non-owners)")
         print("  python main.py demo-reset   — delete all demo accounts and their data now")

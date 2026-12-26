@@ -569,7 +569,15 @@ def chat_history(
 # ── Status & RAG ──
 
 class AskReq(BaseModel):
-    question: str
+    # validated here so a bad request is a 422 before _charge_llm spends the demo quota (QC 2026-12-26)
+    question: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("question")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("question is empty")
+        return v
 
 
 @app.get("/api/status")
@@ -600,8 +608,9 @@ async def ask_kb(req: AskReq, caller: dict = Depends(_caller)):
 
 
 class NoteReq(BaseModel):
-    title: str
-    text: str
+    # mirrors IngestNote, so bad input is a 422 here instead of a 500 from inside the bus (QC 2026-12-26)
+    title: str = Field(min_length=1, max_length=300)
+    text: str = Field(min_length=1, max_length=500_000)
     tags: list[str] = []
     uri: str | None = None
 

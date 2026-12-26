@@ -138,3 +138,9 @@ def test_web_notes_and_ask(kb, alice, monkeypatch):
     assert r.json()["answer"] == "web answer [1]"
     notes = c.get("/api/notes").json()
     assert [(n["title"], n["chunks"], n["cards"]) for n in notes] == [(AC_NOTE[0], 1, 0)]
+    # bad input is a clean 422, never a 500 or a 200 carrying pydantic internals (QC 2026-12-26)
+    for body in ({"title": "", "text": ""}, {"title": "t", "text": ""}):
+        assert c.post("/api/notes", json=body).status_code == 422
+    for q in ("", "   ", "x" * 2001):
+        r = c.post("/api/ask", json={"question": q})
+        assert r.status_code == 422 and "errors.pydantic.dev" not in r.text
