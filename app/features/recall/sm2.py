@@ -4,6 +4,9 @@ grade 0-5: < 3 = forgotten, 3 = hard, 4 = good, 5 = easy.
 Owner's tweaks (2026-12-26), so a low grade comes back sooner than a high one from the first answer:
 - forgotten: interval 0 = again later today (the caller schedules AGAIN_MINUTES), not tomorrow
 - easy on a card's first successful answer: 4 days instead of 1
+- hard from the second answer on: half of what good would give, but at least 1 day past the last
+  interval (plain SM-2 gave hard 6 = good 6, then 14 vs 16)
+- ease is stored rounded to 2 decimals (no 2.3200000000000003)
 """
 from __future__ import annotations
 
@@ -27,10 +30,15 @@ class Schedule:
 def review(s: Schedule, grade: int) -> Schedule:
     if not 0 <= grade <= 5:
         raise ValueError("grade must be 0..5")
-    ease = max(MIN_EASE, s.ease + 0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02))
+    ease = round(max(MIN_EASE, s.ease + 0.1 - (5 - grade) * (0.08 + (5 - grade) * 0.02)), 2)
     if grade < 3:
         return Schedule(ease=ease, interval_days=0, repetitions=0)
     reps = s.repetitions + 1
-    first = FIRST_EASY_DAYS if grade == 5 else 1
-    interval = first if reps == 1 else 6 if reps == 2 else round(s.interval_days * ease)
+    if reps == 1:
+        interval = FIRST_EASY_DAYS if grade == 5 else 1
+    elif grade == 3:                                  # good keeps ease, so good's interval uses s.ease
+        good = 6 if reps == 2 else round(s.interval_days * s.ease)
+        interval = max(s.interval_days + 1, round(good / 2))
+    else:
+        interval = 6 if reps == 2 else round(s.interval_days * ease)
     return Schedule(ease=ease, interval_days=interval, repetitions=reps)

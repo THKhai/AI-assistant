@@ -34,3 +34,17 @@ def test_first_answer_spreads_by_grade():
     # owner 2026-12-26: again 10 min, hard/good 1 day, easy 4 days on the first answer
     assert [review(NEW, g).interval_days for g in (1, 3, 4, 5)] == [0, 1, 1, 4]
     assert review(review(NEW, 5), 4).interval_days == 6
+
+
+def test_hard_is_half_of_good_and_still_grows():
+    # owner 2026-12-27: hard clearly shorter than good from the second answer on
+    s1 = review(NEW, 4)                                   # 1 day
+    assert review(s1, 3).interval_days == 3 and review(s1, 4).interval_days == 6
+    s2 = review(s1, 4)                                    # 6 days, ease 2.5
+    assert review(s2, 4).interval_days == 15 and review(s2, 3).interval_days == 8
+    small = Schedule(ease=1.3, interval_days=2, repetitions=3)
+    assert review(small, 3).interval_days == 3            # never shorter than last interval + 1
+
+
+def test_ease_is_rounded_to_two_decimals():
+    assert review(Schedule(ease=2.36, interval_days=6, repetitions=2), 3).ease == 2.22
