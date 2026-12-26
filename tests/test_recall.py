@@ -66,6 +66,9 @@ def test_due_card_is_asked_once_then_graded(env, alice):
     graded = run(c.GradeCard(card_id=card.id, grade="good"), me)
     assert (graded.interval_days, graded.repetitions) == (1, 1)
     assert graded.due_at == clock["now"] + timedelta(days=1)
+    with pytest.raises(InvalidStateError):                     # a second tap before it is due again
+        run(c.GradeCard(card_id=card.id, grade="easy"), me)
+    assert run(c.GetCard(card_id=card.id), me).interval_days == 1
     clock["now"] += timedelta(hours=c.AWAIT_HOURS)
     assert run(c.NextDueCard(), me) is None                    # graded → not due for a day
 
@@ -138,6 +141,7 @@ async def _dispatch(run, cmd, user):
 def test_web_generate_approve_grade(env, alice, monkeypatch):
     run, _ = env
     monkeypatch.setattr(config, "JWT_SECRET", "t" * 64)
+    monkeypatch.setattr(config, "RECALL_FIRST_DELAY_MINUTES", 0)   # approved card is due at once
     from app import bootstrap
     from src.core.auth import issue_token
     from src.web.app import app
@@ -152,4 +156,5 @@ def test_web_generate_approve_grade(env, alice, monkeypatch):
     assert client.post(f"/api/cards/{cid}/grade", json={"grade": "good"}).status_code == 409
     assert client.post(f"/api/cards/{cid}/approve", json={}).json()["status"] == "active"
     assert client.post(f"/api/cards/{cid}/grade", json={"grade": "good"}).json()["interval_days"] == 1
+    assert client.post(f"/api/cards/{cid}/grade", json={"grade": "good"}).status_code == 409   # not due again yet
     assert client.post("/api/cards/99999/approve", json={}).status_code == 404

@@ -166,6 +166,9 @@ def grade_card(cmd: GradeCard, ctx: Context) -> CardOut:
     if row.status != "active":
         raise InvalidStateError(f"card {cmd.card_id} is {row.status}, only an active card can be reviewed")
     now = _now(ctx)
+    if row.due_at and row.due_at > now:
+        # a repeat or mistaken tap must not push the card further out (QC 2026-12-26: easy twice → 6 days)
+        raise InvalidStateError(f"card {cmd.card_id} is not due until {row.due_at:%Y-%m-%d %H:%M} UTC")
     grade = GRADES[cmd.grade]
     nxt = review(Schedule(row.ease, row.interval_days, row.repetitions), grade)
     row.ease, row.interval_days, row.repetitions = nxt.ease, nxt.interval_days, nxt.repetitions
