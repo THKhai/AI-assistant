@@ -40,7 +40,7 @@
   padding: 5px 12px; min-height: 32px; border-radius: 999px; cursor: pointer;
   background: transparent; color: var(--graphite); border: 1px solid var(--rule); font: 500 13px/1 var(--font);
 }
-.chip.on { background: var(--marker-soft); color: var(--marker); border-color: rgb(244 211 94 / .45); }
+.chip.on { background: var(--marker-soft); color: var(--marker); border-color: rgb(95 212 230 / .45); }
 .plans { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; color: var(--pencil); }
 .link-btn { background: none; border: 0; padding: 4px 6px; min-height: 30px; color: var(--paper); font: 500 13px/1 var(--font); cursor: pointer; border-radius: 6px; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
 .link-btn:hover { text-decoration-color: var(--marker); }

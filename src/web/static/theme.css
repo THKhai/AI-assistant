@@ -13,9 +13,9 @@
   --paper:    #ece6d8;   /* text, and the recall card itself */
   --graphite: #a2acb0;   /* secondary text  (7.9:1 on ink) */
   --pencil:   #808b90;   /* tertiary text   (5.0:1 on ink) */
-  --marker:   #f4d35e;   /* highlighter: the one accent */
-  --marker-soft: rgb(244 211 94 / .16);
-  --marker-ink:  #1d1a0c;
+  --marker:   #5fd4e6;   /* the one accent: Thursday's visor cyan */
+  --marker-soft: rgb(95 212 230 / .16);
+  --marker-ink:  #06191d;
   --sage:     #8cc7a1;   /* on track, success */
   --coral:    #ee8a72;   /* behind, errors */
   --red-line: #d9776a;   /* index-card header rule */

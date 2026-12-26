@@ -84,8 +84,8 @@ export class Character {
   }
 
   private light() {
-    this.scene.add(new THREE.HemisphereLight(0xf6efe0, 0x18232a, 1.15));
-    const key = new THREE.DirectionalLight(0xffe4b8, 2.1);       // warm desk lamp, upper right
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x1a2a30, 1.2));
+    const key = new THREE.DirectionalLight(0xfff3e4, 2.0);       // soft desk lamp, upper right
     key.position.set(2.6, 3.2, 3.5);
     this.scene.add(key);
     const rim = new THREE.DirectionalLight(0x8fb7d4, 1.2);       // cool night window behind, left
@@ -174,40 +174,41 @@ export class Character {
 
     // head: ivory helmet, ink visor, cat ears with cyan rings, side pods with fins
     add(this.head, new THREE.SphereGeometry(0.66, 64, 40), ivory, [0, 0, 0], [0, 0, 0], [1.1, 0.95, 1]);
-    // visor: a patch of a slightly larger sphere, so it sits flush on the helmet's front
-    add(this.head, new THREE.SphereGeometry(0.672, 64, 40, Math.PI / 2 - 0.78, 1.56, Math.PI / 2 - 0.5, 1.02),
-      this.mat(C.ink, 0.08, 0.4), [0, 0, 0], [0, 0, 0], [1.1, 0.95, 1]);
+    // visor: an ellipsoid bulging out of the helmet front; the oval outline is where the two surfaces meet
+    add(this.head, new THREE.SphereGeometry(1, 64, 40), new THREE.MeshPhysicalMaterial({
+      color: C.ink, roughness: 0.12, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }),
+      [0, -0.06, 0.3], [0, 0, 0], [0.6, 0.42, 0.4]);
     for (const side of [-1, 1]) {
-      add(this.head, new THREE.ConeGeometry(0.25, 0.48, 32), ivory, [side * 0.42, 0.6, -0.04], [0, 0, side * -0.42], [1, 1, 0.55]);
-      add(this.head, new THREE.ConeGeometry(0.16, 0.32, 32), dark, [side * 0.41, 0.58, 0.05], [0, 0, side * -0.42], [1, 1, 0.4]);
-      add(this.head, new THREE.TorusGeometry(0.07, 0.014, 8, 32), cyan, [side * 0.38, 0.56, 0.12], [0, 0, 0]);
+      add(this.head, new THREE.ConeGeometry(0.27, 0.46, 32), ivory, [side * 0.42, 0.6, -0.04], [0, 0, side * -0.42], [1, 1, 0.8]);
+      add(this.head, new THREE.ConeGeometry(0.17, 0.32, 32), dark, [side * 0.42, 0.59, 0.1], [0, 0, side * -0.42], [1, 1, 0.45]);
+      add(this.head, new THREE.TorusGeometry(0.07, 0.014, 8, 32), cyan, [side * 0.41, 0.55, 0.19], [0, 0, 0]);
       add(this.head, new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), teal, [side * 0.71, -0.02, 0], [0, 0, Math.PI / 2]);
       add(this.head, new THREE.TorusGeometry(0.17, 0.022, 10, 40), gold, [side * 0.78, -0.02, 0], [0, Math.PI / 2, 0]);
       add(this.head, new THREE.CircleGeometry(0.1, 32), cyan, [side * 0.79, -0.02, 0], [0, side * Math.PI / 2, 0]);
-      add(this.head, new THREE.BoxGeometry(0.06, 0.36, 0.14), ivory, [side * 0.86, 0.16, -0.02], [0, 0, side * -0.55]);
+      add(this.head, new THREE.ConeGeometry(0.1, 0.46, 4), ivory, [side * 0.88, 0.2, -0.02], [0, Math.PI / 4, side * -0.55], [1, 1, 0.45]);
     }
 
     // face on the visor: almond eyes, stern brows, nose, whisker dots; mouth only shows while talking
     const face = new THREE.Group();
-    face.position.set(0, -0.06, 0.665);
+    face.position.set(0, -0.05, 0.69);
     const eyeGeo = new THREE.SphereGeometry(0.1, 24, 16);
-    eyeGeo.scale(1.3, 0.5, 0.3);
+    eyeGeo.scale(1.65, 0.78, 0.3);
     for (const side of [-1, 1]) {
-      const eye = add(face, eyeGeo, this.glow(C.cyan, 1.1), [side * 0.2, 0.04, -0.02], [0, 0, side * 0.15]) as THREE.Mesh;
+      const eye = add(face, eyeGeo, this.glow(C.cyan, 1.2), [side * 0.21, 0.03, -0.03], [0, 0, side * 0.15]) as THREE.Mesh;
       this.eyes.push(eye);
-      add(face, new THREE.CapsuleGeometry(0.012, 0.13, 4, 8), cyan, [side * 0.21, 0.15, -0.01], [0, 0, Math.PI / 2 + side * 0.28]);
-      for (const k of [0, 1, 2]) add(face, new THREE.CircleGeometry(0.011, 10), cyan, [side * (0.31 + k * 0.035), -0.07 - k * 0.012, -0.01]);
+      add(face, new THREE.CapsuleGeometry(0.012, 0.13, 4, 8), cyan, [side * 0.22, 0.17, -0.04], [0, 0, Math.PI / 2 + side * 0.3]);
+      for (const k of [0, 1, 2]) add(face, new THREE.CircleGeometry(0.011, 10), cyan, [side * (0.36 + k * 0.035), -0.1 - k * 0.012, -0.06]);
       const cheek = add(face, new THREE.CircleGeometry(0.06, 24),
-        new THREE.MeshBasicMaterial({ color: C.coral, transparent: true, opacity: 0 }), [side * 0.33, -0.1, -0.02]);
+        new THREE.MeshBasicMaterial({ color: C.coral, transparent: true, opacity: 0 }), [side * 0.33, -0.12, -0.05]);
       this.cheeks.push(cheek);
     }
-    add(face, new THREE.CircleGeometry(0.035, 3), cyan, [0, -0.09, 0], [0, 0, -Math.PI / 2]);
-    this.mouth = add(face, new THREE.CapsuleGeometry(0.02, 0.1, 6, 12), cyan, [0, -0.17, 0], [0, 0, Math.PI / 2]);
+    add(face, new THREE.CircleGeometry(0.04, 3), cyan, [0, -0.1, 0], [0, 0, -Math.PI / 2]);
+    this.mouth = add(face, new THREE.CapsuleGeometry(0.02, 0.1, 6, 12), cyan, [0, -0.19, -0.01], [0, 0, Math.PI / 2]);
     this.head.add(face);
 
     // gold crown and the amber crystal horn: it glows and lights the head while thinking
     add(this.head, new THREE.CylinderGeometry(0.12, 0.17, 0.08, 6), gold, [0, 0.62, 0.14], [-0.2, 0, 0]);
-    this.bulb = add(this.head, new THREE.OctahedronGeometry(0.15), this.crystal(C.amber, 0.3), [0, 0.86, 0.12], [-0.1, 0.35, 0], [0.75, 2.0, 0.6]);
+    this.bulb = add(this.head, new THREE.OctahedronGeometry(0.18), this.crystal(C.amber, 0.3), [0, 0.9, 0.12], [-0.1, 0.35, 0], [0.8, 2.1, 0.62]);
     this.bulbLight = new THREE.PointLight(C.amber, 0.3, 2.4, 2);
     this.bulbLight.position.set(0, 0.95, 0.25);
     this.head.add(this.bulbLight);

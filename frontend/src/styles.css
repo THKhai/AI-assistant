@@ -27,7 +27,7 @@
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 500; border: 1px solid; white-space: nowrap; }
 .badge-active  { color: var(--sage);  border-color: rgb(140 199 161 / .35); }
 .badge-deleted { color: var(--coral); border-color: rgb(238 138 114 / .35); }
-.badge-pending { color: var(--marker); border-color: rgb(244 211 94 / .35); }
+.badge-pending { color: var(--marker); border-color: rgb(95 212 230 / .35); }
 
 .cite {
   display: inline-block; min-width: 1.5em; padding: 0 .3em; margin: 0 .1em; border-radius: 4px;
