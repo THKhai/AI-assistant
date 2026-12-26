@@ -8,27 +8,14 @@ import { frameLoop, Spring } from '../../shared/spring';
 import type { Character } from './character';
 
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TAIL = 26;                        // px the balloon's tail reaches out toward the box (down when stacked, left when split)
-const SPLIT = 520;                      // companion width at which the box moves to the left of the balloon (matches the CSS container query)
 const RADIUS = 24;
 const SPARK_COLORS = ['#f6c1a8', '#ec93ad', '#b98ad8', '#5fd4e6', '#f1ece7'];
 const clamp = (v: number, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
 
-/** Rounded rectangle plus a curved tail whose tip sits `tip` px off its rest point: one outline, so the tail has no seam.
- *  side 'down': tail from the bottom centre (box below). side 'left': tail from the left edge near the head (box to the left). */
-export function balloonPath(w: number, h: number, tip: number, side: 'down' | 'left' = 'down', headY = h * 0.38): string {
-  const r = RADIUS, b = 15, cx = w / 2, tx = cx + tip, L = TAIL;
-  if (side === 'left') {
-    const y0 = clamp(headY, r + b + 4, h - r - b - 4), ty = y0 + tip;
-    return `M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} `
-      + `H${r} A${r},${r} 0 0 1 0,${h - r} V${y0 + b} `
-      + `C${-L * 0.35},${y0 + b * 0.4} ${-L * 0.7},${ty + 4} ${-L},${ty} `
-      + `C${-L * 0.6},${ty - 6} ${-L * 0.3},${y0 - b * 0.2} 0,${y0 - b} `
-      + `V${r} A${r},${r} 0 0 1 ${r},0 Z`;
-  }
+/** The panel's outline: a rounded rectangle drawn in SVG so its edge can carry a gradient stroke. */
+export function panelPath(w: number, h: number): string {
+  const r = RADIUS;
   return `M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} `
-    + `H${cx + b} C${cx + b * 0.4},${h + L * 0.35} ${tx + 4},${h + L * 0.7} ${tx},${h + L} `
-    + `C${tx - 6},${h + L * 0.6} ${cx - b * 0.2},${h + L * 0.3} ${cx - b},${h} `
     + `H${r} A${r},${r} 0 0 1 0,${h - r} V${r} A${r},${r} 0 0 1 ${r},0 Z`;
 }
 
@@ -72,16 +59,13 @@ export class CompanionPanel {
     this.c.mode() === 'plan' ? 'Answer the coach, or /done to save' : this.c.mode() === 'ask' ? 'Ask your notes' : 'Say something');
 
   private character?: Character;
-  // physics: balloon tilt, pop, tail tip, glass glare. Stiff enough to feel springy, damped enough to settle in ~0.6 s
+  // physics: panel tilt, pop, glass glare. Stiff enough to feel springy, damped enough to settle in ~0.6 s
   private rx = new Spring(0, 0, 120, 14);
   private ry = new Spring(0, 0, 120, 14);
   private pop = new Spring(1, 1, 260, 13);
-  private tip = new Spring(0, 0, 90, 8);
   private gx = new Spring(0, 0, 50, 12);
   private sparks: Spark[] = [];
   private size = { w: 0, h: 0 };
-  private side: 'down' | 'left' = 'down';
-  private headY = 0;                    // split layout: where her head is, in balloon coordinates
   private loop = frameLoop(dt => this.frame(dt));
   private typer?: ReturnType<typeof setInterval>;
   private shownFor?: Line;
@@ -106,7 +90,7 @@ export class CompanionPanel {
     effect(() => {                                       // new reply → type it out in the balloon, and the balloon pops
       const line = this.c.last();
       untracked(() => {
-        if (line && this.shownFor && line !== this.shownFor) this.bump(1.7, (Math.random() - 0.5) * 260);
+        if (line && this.shownFor && line !== this.shownFor) this.bump(0.9);
         this.typeOut(line);
       });
     });
@@ -179,7 +163,7 @@ export class CompanionPanel {
     const text = this.draft();
     if (!text.trim()) return;
     this.throwSparks();
-    this.bump(-1.3, 0);                                   // squash as the words go in
+    this.bump(-0.7);                                   // squash as the words go in
     this.draft.set('');
     await this.c.send(text);
     queueMicrotask(() => this.box()?.nativeElement.focus());
@@ -203,21 +187,14 @@ export class CompanionPanel {
 
   private mountBalloon() {
     const balloon = this.balloon().nativeElement;
-    const root = this.root().nativeElement;
     const ro = new ResizeObserver(() => {
       this.size = { w: balloon.clientWidth, h: balloon.clientHeight };
-      this.side = root.clientWidth >= SPLIT ? 'left' : 'down';
-      const cv = this.canvas().nativeElement.getBoundingClientRect();
-      this.headY = cv.top + cv.height * 0.32 - balloon.getBoundingClientRect().top;   // head ≈ upper third of her frame
-      balloon.style.transformOrigin = this.side === 'left' ? `${-TAIL}px ${this.headY}px` : '';   // swing from the tail tip
       const svg = this.shapeSvg().nativeElement;
       svg.setAttribute('width', String(this.size.w));
-      svg.setAttribute('height', String(this.size.h + TAIL));
+      svg.setAttribute('height', String(this.size.h));
       this.drawOutline();
     });
     ro.observe(balloon);
-    ro.observe(root);
-    ro.observe(this.stage().nativeElement);
     if (REDUCED) { this.destroyRef.onDestroy(() => ro.disconnect()); return; }
 
     const move = (e: PointerEvent) => {
@@ -225,11 +202,8 @@ export class CompanionPanel {
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       const nx = clamp((e.clientX - (r.left + r.width / 2)) / (r.width / 2));
       const ny = clamp((e.clientY - (r.top + r.height / 2)) / (r.height / 2));
-      this.ry.target = inside ? nx * 3.5 : 0;           // the glass leans toward the hand, only when it is near
-      this.rx.target = inside ? -ny * 2.5 : 0;
-      this.tip.target = this.side === 'left'
-        ? clamp((e.clientY / innerHeight) * 2 - 1) * 12               // box on the left: the tail tip rides up and down
-        : clamp((e.clientX / innerWidth) * 2 - 1) * 14;               // she turns her head; the tail follows
+      this.ry.target = inside ? nx * 1.2 : 0;           // the wide panel leans only a little toward the hand
+      this.rx.target = inside ? -ny * 0.8 : 0;
       this.gx.target = (e.clientX / innerWidth) * 2 - 1;
       this.loop.kick();
     };
@@ -240,14 +214,13 @@ export class CompanionPanel {
   private drawOutline() {
     const { w, h } = this.size;
     if (w < RADIUS * 2 + 32) return;
-    this.outline().nativeElement.setAttribute('d', balloonPath(w, h, this.tip.x, this.side, this.headY));
+    this.outline().nativeElement.setAttribute('d', panelPath(w, h));
   }
 
-  /** Give the balloon a push: dv on its scale (pop or squash), dt on the tail tip. */
-  private bump(dv: number, dt: number) {
+  /** Give the panel a push on its scale: pop (dv > 0) or squash (dv < 0). */
+  private bump(dv: number) {
     if (REDUCED) return;
     this.pop.kick(dv);
-    this.tip.kick(dt);
     this.loop.kick();
   }
 
@@ -257,9 +230,6 @@ export class CompanionPanel {
     root.setProperty('--ry', `${this.ry.step(dt).toFixed(3)}deg`);
     root.setProperty('--s', this.pop.step(dt).toFixed(4));
     root.setProperty('--gx', this.gx.step(dt).toFixed(4));
-    const tipMoving = !this.tip.resting;
-    this.tip.step(dt);
-    if (tipMoving) this.drawOutline();
 
     // sparks: plain ballistics with air drag, fading as they fall
     const g = 1100, drag = 1.6;
@@ -275,7 +245,7 @@ export class CompanionPanel {
       return true;
     });
 
-    const springs = [this.rx, this.ry, this.pop, this.tip, this.gx];
+    const springs = [this.rx, this.ry, this.pop, this.gx];
     return this.sparks.length > 0 || springs.some(sp => !sp.resting);
   }
 

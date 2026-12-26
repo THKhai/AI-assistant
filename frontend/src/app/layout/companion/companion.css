@@ -2,25 +2,29 @@
 
 /* physics state written by companion.ts each frame: tilt (--rx, --ry), pop (--s), glare (--gx) */
 .companion {
-  --rx: 0deg; --ry: 0deg; --s: 1; --gx: 0;
+  --rx: 0deg; --ry: 0deg; --s: 1; --gx: 0; --dock-w: 160px; --dock-h: 180px;
   position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0;
   padding: 16px 16px 14px; perspective: 1100px;
 }
 
-/* ── the speech balloon: frosted glass, the whole chat lives inside it ── */
+/* ── one wide panel ("compact docked stage"): messages across the top, Thurday docked bottom-left
+      with the controls beside her, input along the bottom ── */
 .balloon {
-  position: relative; flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column;
-  margin-bottom: 30px;                       /* the tail hangs in this gap, down to the box */
+  position: relative; flex: 1 1 0; min-height: 0; display: grid;
+  grid-template-columns: var(--dock-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "log log" "dock side" "say say";
+  column-gap: 12px;
   border-radius: 24px;
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 30px 60px -34px rgb(0 0 0 / .9);
-  transform-origin: 50% calc(100% + 26px);  /* swings from the tail tip, like it hangs off her voice */
+  transform-origin: 50% 100%;
   transform: rotateX(var(--rx)) rotateY(var(--ry)) scale(var(--s));
   will-change: transform;
 }
 .balloon-shape { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: -1; }
 
-.b-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 6px; flex-wrap: wrap; }
+.b-head { grid-area: side; align-self: end; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 12px 4px 0; min-width: 0; }
 .segment {
   display: inline-flex; padding: 3px; border-radius: 999px;
   background: rgb(0 0 0 / .28); box-shadow: inset 0 1px 2px rgb(0 0 0 / .4), 0 1px 0 rgb(255 255 255 / .05);
@@ -47,8 +51,8 @@
 
 /* conversation: Thurday speaks in plain text, your lines sit in small rose pills */
 .log {
-  list-style: none; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 10px;
+  grid-area: log; list-style: none; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 12px;
   mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 8px), transparent);
 }
 .log > li { max-width: 100%; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; animation: land .42s var(--ease) both; }
@@ -76,7 +80,7 @@
 
 /* input: a recessed glass well at the foot of the balloon */
 .say {
-  display: flex; gap: 8px; align-items: flex-end; margin: 4px 10px 10px; padding: 5px 5px 5px 6px;
+  grid-area: say; display: flex; gap: 8px; align-items: flex-end; margin: 12px 10px 10px; padding: 5px 5px 5px 6px;
   border-radius: 18px; background: rgb(0 0 0 / .3);
   box-shadow: inset 0 1px 3px rgb(0 0 0 / .5), inset 0 0 0 1px var(--rule);
   transition: box-shadow .2s var(--ease);
@@ -153,19 +157,24 @@ textarea::placeholder { color: var(--pencil); }
   background: var(--c, #f2a6b8); box-shadow: 0 0 8px var(--c, #f2a6b8); will-change: transform, opacity;
 }
 
-/* ── split: wide panel puts Thurday's box on the left, the balloon on the right, tail pointing at her ──
-   520px matches SPLIT in companion.ts (which picks the tail side) */
-@container companion (min-width: 520px) {
-  .companion { display: grid; grid-template-columns: minmax(180px, 40%) 1fr; grid-template-rows: minmax(0, 1fr); align-items: stretch; column-gap: 30px; }
-  .ai-box { grid-column: 1; grid-row: 1; height: auto; min-height: 0; container-type: size; }
-  /* a tall case: she stands on the floor at the bottom, headroom above (the canvas keeps the stacked 4:5 framing) */
-  .ai-box canvas { inset: auto 0 34px 0; height: auto; aspect-ratio: 4 / 5; max-height: calc(100% - 34px); }   /* 34px: the name plate */
-  .ai-box .floor { height: calc(min(42.5cqw, 34cqh) + 34px); }
-  .ai-box .floor .shadow { top: auto; bottom: calc(34px + 3cqw); }
-  .ai-box { background:
-    radial-gradient(70% 40% at 50% 72%, rgb(95 212 230 / .13), transparent 70%),
-    linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / .015) 60%, rgb(0 0 0 / .25)); }
-  .balloon { grid-column: 2; grid-row: 1; min-height: 0; margin-bottom: 0; }
+/* ── the dock: a small dark glass card for Thurday, bottom-left above the input ── */
+.ai-box.dock {
+  grid-area: dock; width: var(--dock-w); height: var(--dock-h); margin-left: 10px;
+  border-radius: 14px; background: radial-gradient(70% 60% at 50% 42%, rgb(95 212 230 / .12), transparent 70%), #181b22; box-shadow: inset 0 0 0 1px #2a2f3b, inset 0 1px 0 rgb(255 255 255 / .06), 0 12px 28px -16px rgb(0 0 0 / .9);
+}
+.dock .case-back { background-size: 14px 14px, 14px 14px; }
+.dock canvas { inset: 0 0 auto 0; height: calc(100% - 26px); }   /* 26px: the name pill under her feet; explicit height, a canvas will not stretch between insets */
+.dock .floor { height: 30%; }
+.dock .floor .shadow { top: auto; bottom: 30px; width: 54%; height: 12px; }
+.dock .plate { left: 50%; bottom: 6px; translate: -50% 0; padding: 3px 8px 3px 6px; font-size: 10.5px; white-space: nowrap; }
+.dock .plate .dot { width: 6px; height: 6px; }
+
+/* narrow panel (phone sheet, or a narrowed column): a smaller dock, still beside the controls */
+@container companion (max-width: 420px) {
+  .companion { --dock-w: 118px; --dock-h: 136px; }   /* the host is the container, so set it one level down */
+  .dock .plate { font-size: 9.5px; }
+  .plans { gap: 3px; }
+  .plan-chip { padding: 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
