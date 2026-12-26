@@ -25,7 +25,7 @@ export class Shell {
   readonly groups = computed(() => navFor(this.session.role()));
   readonly menuOpen = signal(false);
   readonly companionOpen = signal(false);   // narrow screens: the companion is a sheet
-  readonly paneW = signal(Number(localStorage.getItem('pane-w')) || PANE_DEFAULT);   // wide screens: drag its left edge
+  readonly paneW = signal(Math.max(PANE_MIN, Number(localStorage.getItem('pane-w')) || PANE_DEFAULT));   // wide screens: drag its left edge
   readonly pageTitle = signal('Home');
   readonly pageIcon = signal('auto_stories');
 
@@ -61,6 +61,7 @@ export class Shell {
 
   startResize(e: PointerEvent) {
     if (e.button !== 0) return;
+    e.preventDefault();                                   // no text selection while dragging
     const grip = e.currentTarget as HTMLElement;
     grip.setPointerCapture(e.pointerId);
     const x0 = e.clientX, w0 = this.paneW();
@@ -78,11 +79,12 @@ export class Shell {
     this.savePane();
   }
 
+  paneMax() { return Math.max(PANE_MIN, document.documentElement.clientWidth - MAIN_MIN); }   // clientWidth: no scrollbar
+
   resetPane() { this.paneW.set(PANE_DEFAULT); localStorage.removeItem('pane-w'); }   // CSS min() still fits it to the window
 
   private setPane(w: number) {
-    const max = Math.max(PANE_MIN, innerWidth - MAIN_MIN);
-    this.paneW.set(Math.round(Math.min(max, Math.max(PANE_MIN, w))));
+    this.paneW.set(Math.round(Math.min(this.paneMax(), Math.max(PANE_MIN, w))));
   }
 
   private savePane() { localStorage.setItem('pane-w', String(this.paneW())); }

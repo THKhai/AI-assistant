@@ -168,3 +168,34 @@ def test_history_returns_newest_turns_in_order(client, alice, llm):
         services.conversations.save_turn(sid, "chat", "free", 2 * i + 1, "assistant", f"ans {i}")
     h = client.get("/api/chat/history", params={"session_id": "long"}).json()
     assert len(h) == 200 and h[0]["content"] == "msg 5" and h[-1]["content"] == "ans 104"
+
+
+# from qc-test (2026-12-26)
+def test_quota_429_writes_nothing(client, llm, monkeypatch):
+    log, _ = llm
+    assert client.post("/login/demo", follow_redirects=False).status_code == 303
+    from fastapi import HTTPException
+    def over(caller): raise HTTPException(status_code=429, detail="quota")
+    monkeypatch.setattr(web, "_charge_llm", over)
+    assert _say(client, "should not be stored").status_code == 429
+    assert log == []
+    if memory.db_path().exists():
+        import sqlite3
+        with sqlite3.connect(memory.db_path()) as c:
+            assert c.execute("SELECT COUNT(*) FROM checkpoints").fetchone()[0] == 0
+    assert client.get("/api/chat/history", params={"session_id": "s1"}).json() == []
+
+
+def test_parallel_turns_same_session(client, alice, llm, monkeypatch):
+    import threading, time
+    log, _ = llm
+    orig = FakeLLM.chat
+    monkeypatch.setattr(FakeLLM, "chat", lambda self, m: (time.sleep(0.05), orig(self, m))[1])
+    _as(client, "alice")
+    codes = []
+    ts = [threading.Thread(target=lambda i=i: codes.append(_say(client, f"par {i}").status_code)) for i in range(6)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert codes == [200] * 6
+    hist = client.get("/api/chat/history", params={"session_id": "s1"}).json()
+    assert [h["role"] for h in hist] == ["user", "assistant"] * 6
+    assert sum(1 for t in log[-1][1] if t.startswith("par ")) == 6

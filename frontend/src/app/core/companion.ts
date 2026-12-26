@@ -39,7 +39,7 @@ export class Companion {
     const hour = new Date().getHours();
     const hello = hour < 11 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     if (me.role === 'demo') {
-      this.say(`${hello}! I'm your assistant. Ask me about the sample notes, or just chat.`);
+      this.say(`${hello}! I'm Thurday, your assistant. Ask me about the sample notes, or just chat.`);
       return;
     }
     try {

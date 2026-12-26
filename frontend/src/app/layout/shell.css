@@ -99,7 +99,7 @@
 /* companion: a fixed right column on wide screens, a bottom sheet behind a button below 1200px */
 .companion-pane {
   position: relative;
-  width: min(var(--pane-w, 680px), max(392px, calc(100vw - 676px)));   /* the page keeps sidebar + 440px */
+  width: max(392px, min(var(--pane-w, 680px), calc(100% - 676px)));   /* % of the shell (no scrollbar): the page keeps sidebar + 440px */
   flex-shrink: 0; display: flex; flex-direction: column; min-height: 0;
   border-left: 1px solid var(--rule);
   background: linear-gradient(180deg, rgb(255 255 255 / .015), rgb(255 255 255 / .03));
@@ -107,11 +107,11 @@
 .sheet-close, .companion-fab { display: none; }
 /* drag handle on the panel's left edge: a hairline that lights up, col-resize cursor */
 .pane-grip {
-  position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; z-index: 2; cursor: col-resize; touch-action: none;
+  position: absolute; left: -8px; top: 0; bottom: 0; width: 16px; z-index: 2; cursor: col-resize; touch-action: none; user-select: none;
 }
 .pane-grip::after {
   content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 44px; translate: 0 -50%; border-radius: 2px;
-  background: var(--rule-hi); opacity: 0; transition: opacity .15s, height .2s var(--ease), background-color .15s;
+  background: var(--rule-hi); opacity: 0; margin-left: 3px; transition: opacity .15s, height .2s var(--ease), background-color .15s;
 }
 .pane-grip:hover::after, .pane-grip:focus-visible::after, .pane-grip:active::after { opacity: 1; height: 88px; background: var(--marker); }
 .pane-grip:focus-visible { outline: none; }
