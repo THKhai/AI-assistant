@@ -74,15 +74,43 @@ def test_stranger_is_ignored_and_nothing_runs(bot_ctx, monkeypatch):
     assert replies == [] and called == []
 
 
-def test_owner_gets_progress_then_answer(bot_ctx, monkeypatch):
+def test_owner_gets_progress_then_answer(bot_ctx, alice, monkeypatch):
     from app.features.knowledge import ask as answering, search
+    monkeypatch.setattr(config, "BOT_OWNER_USERNAME", "alice")
     seen = []
     monkeypatch.setattr(search, "hybrid", lambda s, uid, kb, q, k=None: seen.append((uid, kb, q)) or [])
     replies = []
     ctx = SimpleNamespace(**{**vars(bot_ctx), "args": ["what", "is", "RAG"]})
     asyncio.run(handler.cmd_ask(fake_update(OWNER, replies), ctx))
     assert replies == ["Searching...", answering.NOT_FOUND]
-    assert seen == [(OWNER, "personal", "what is RAG")]   # no BOT_OWNER_USERNAME → Telegram id (shortcut)
+    assert seen == [(alice, "personal", "what is RAG")]
+
+
+def test_unlinked_owner_is_told_why_instead_of_not_found(bot_ctx, monkeypatch):
+    from app.features.knowledge import search
+    monkeypatch.setattr(config, "BOT_OWNER_USERNAME", "")
+    seen = []
+    monkeypatch.setattr(search, "hybrid", lambda *a, **k: seen.append(a) or [])
+    replies = []
+    asyncio.run(handler.cmd_ask(fake_update(OWNER, replies), SimpleNamespace(**{**vars(bot_ctx), "args": ["hi"]})))
+    assert replies == [handler.tg_markdown(handler.UNLINKED)] and seen == []
+
+
+def test_progress_hint_timeout_does_not_kill_the_command(bot_ctx, alice, monkeypatch):
+    from telegram.error import TimedOut
+    from app.features.knowledge import ask as answering, search
+    monkeypatch.setattr(config, "BOT_OWNER_USERNAME", "alice")
+    monkeypatch.setattr(search, "hybrid", lambda *a, **k: [])
+    replies = []
+    update = fake_update(OWNER, replies)
+
+    async def flaky(msg, parse_mode=None):
+        if msg == "Searching...":
+            raise TimedOut()
+        replies.append(msg)
+    update.message.reply_text = flaky
+    asyncio.run(handler.cmd_ask(update, SimpleNamespace(**{**vars(bot_ctx), "args": ["hi"]})))
+    assert replies == [answering.NOT_FOUND]
 
 
 def test_tg_markdown_keeps_underscores_inside_words():

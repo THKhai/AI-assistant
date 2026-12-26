@@ -15,6 +15,9 @@ from src.bot import scheduler
 
 log = get_logger("bot")
 
+UNLINKED = ("This bot is not linked to your app account yet, so it cannot read your notes. "
+            "Set BOT_OWNER_USERNAME to your username in the bot's .env and restart it.")
+
 
 async def caller(update: Update) -> Caller:
     """Telegram user → bus caller. The owner is admin, mapped to their app user; anyone else is refused by the bus."""
@@ -22,7 +25,7 @@ async def caller(update: Update) -> Caller:
     if uid != config.ALLOWED_USER_ID:
         return Caller(id=uid, role="guest")
     # shortcut: owner = ALLOWED_USER_ID ↔ BOT_OWNER_USERNAME until the Telegram↔user link table (phase 2);
-    # without BOT_OWNER_USERNAME the Telegram id is used and knowledge commands refuse (no app user).
+    # without BOT_OWNER_USERNAME the Telegram id is used; _run turns knowledge commands away (no app user).
     owner = await asyncio.to_thread(scheduler.owner_id)
     return Caller(id=owner or uid, role="admin")
 
@@ -31,8 +34,15 @@ async def _run(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cmd: Command, pro
     """Send one command through the bus and reply. Slow work runs in a thread, so reminders keep ticking."""
     bus = ctx.application.bot_data["bus"]
     me = await caller(update)
+    if me.role == "admin" and me.id == update.effective_user.id and isinstance(cmd, (Ask, IngestFolder)):
+        # owner not mapped to an app user: notes would be searched under the Telegram id and "not found" would lie
+        await _reply(update.message, UNLINKED)
+        return
     if progress and me.role == "admin":        # only the owner sees "working…"; the bus still decides permission
-        await update.message.reply_text(progress)
+        try:
+            await update.message.reply_text(progress)
+        except NetworkError:                   # TimedOut included: the hint is optional, the command still runs
+            log.warning("could not send the progress hint; running the command anyway", exc_info=True)
     try:
         result = await bus.dispatch(cmd, me)
     except Forbidden:
