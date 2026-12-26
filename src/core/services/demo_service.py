@@ -11,9 +11,12 @@ from sqlalchemy import text
 
 from src.core import config
 from src.core.db import get_engine
+from src.core.logger import get_logger
 
 from app.features.goals.service import GoalService
 from .user_service import UserService
+
+log = get_logger(__name__)
 
 DEMO_ROLE = "demo"
 DEMO_PREFIX = "demo-"
@@ -97,5 +100,8 @@ class DemoService:
         from app.features.chat import memory
         for uid, username in rows:
             self._users._invalidate(username)
-            memory.forget(f"u{uid}:")   # the chat's working memory lives in memory.db, outside this transaction
+            try:
+                memory.forget(f"u{uid}:")   # the chat's working memory lives in memory.db, outside this transaction
+            except Exception as exc:        # the accounts are already gone; a leftover thread is unreachable, so log and go on
+                log.warning("demo reset: could not forget chat memory of user %s: %s", uid, exc)
         return len(rows)

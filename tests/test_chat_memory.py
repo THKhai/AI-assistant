@@ -157,3 +157,14 @@ def test_demo_reset_forgets_memory(client, alice, llm):
     import sqlite3
     with sqlite3.connect(memory.db_path()) as c:
         assert c.execute("SELECT COUNT(*) FROM checkpoints").fetchone()[0] == 0
+
+
+def test_history_returns_newest_turns_in_order(client, alice, llm):
+    from src.core import services
+    _as(client, "alice")
+    sid = "u{}:long".format(alice)
+    for i in range(105):   # 210 lines, more than the 200 the history returns
+        services.conversations.save_turn(sid, "chat", "free", 2 * i, "user", f"msg {i}")
+        services.conversations.save_turn(sid, "chat", "free", 2 * i + 1, "assistant", f"ans {i}")
+    h = client.get("/api/chat/history", params={"session_id": "long"}).json()
+    assert len(h) == 200 and h[0]["content"] == "msg 5" and h[-1]["content"] == "ans 104"

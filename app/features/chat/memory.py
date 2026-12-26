@@ -96,6 +96,8 @@ def _build(saver: SqliteSaver):
 
 _graphs: dict[str, object] = {}
 _open = threading.Lock()
+# shortcut: one Lock per thread id, never evicted, and only within this process; fine for one uvicorn worker
+# and a few users. Move to a DB-level lock if the web runs several workers.
 _thread_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)   # one turn at a time per thread
 
 

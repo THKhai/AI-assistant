@@ -84,7 +84,8 @@ class ConversationService:
             rows = s.exec(
                 select(Conversation)
                 .where(Conversation.session_id == session_id, Conversation.deleted == 0)
-                .order_by(Conversation.turn)
+                .order_by(Conversation.turn.desc())
                 .limit(limit)
             ).all()
-        return [{"role": r.role, "content": r.content} for r in rows]
+        # newest `limit` turns, returned oldest first
+        return [{"role": r.role, "content": r.content} for r in reversed(rows)]
