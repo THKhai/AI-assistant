@@ -3,14 +3,17 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Mood } from '../../core/companion';
 
 /**
- * The assistant's body: a small desk robot built from primitives. If MODEL_URL exists (a .glb made from the
- * character art), it replaces the primitives; the robot stays as the fallback when the file is missing.
- * Paper-white shell, ink visor with marker-yellow eyes and mouth, an antenna bulb that glows while it thinks.
+ * The assistant's body: Thursday, a robot cat built from primitives (no model file needed). Ivory armour,
+ * ink visor with cyan eyes, a gold crystal horn that glows while it thinks, crossed arms, a segmented tail and
+ * a floating data cube. If MODEL_URL exists (a .glb made from the character art) it replaces the primitives.
  *
  * Every motion is a target the parts ease towards each frame (exponential follow), so a mood change
  * mid-gesture never jumps. Reduced motion: no idle loop; one frame is drawn when something changes.
  */
-const C = { paper: 0xece6d8, ink: 0x10171b, marker: 0xf4d35e, coral: 0xee8a72, seam: 0xb9b2a3 };
+const C = {
+  ivory: 0xf1ede4, ink: 0x07090b, dark: 0x22282d, teal: 0x1d6b5c, gold: 0xd7a13b,
+  cyan: 0x5ee8ff, amber: 0xf5a21f, coral: 0xee8a72,
+};
 
 const MODEL_URL = 'companion/thursday.glb';   // frontend/public/companion/thursday.glb
 const FLOOR = -1.62, MODEL_HEIGHT = 3.0;
@@ -28,7 +31,10 @@ export class Character {
   private mouth!: THREE.Mesh;
   private bulb!: THREE.Mesh;
   private bulbLight!: THREE.PointLight;
-  private hands: THREE.Mesh[] = [];
+  private hands: THREE.Object3D[] = [];
+  private tail = new THREE.Group();
+  private cube = new THREE.Group();
+  private sparks: THREE.Mesh[] = [];
   private model?: THREE.Object3D;
   private cheeks: THREE.Mesh[] = [];
   private mood: Mood = 'idle';
@@ -48,8 +54,8 @@ export class Character {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.camera.position.set(0, 0.25, 6.2);
-    this.camera.lookAt(0, -0.1, 0);
+    this.camera.position.set(0, 0.3, 6.9);
+    this.camera.lookAt(0, -0.05, 0);
     this.light();
     this.build();
     this.scene.add(this.root);
@@ -95,81 +101,130 @@ export class Character {
     return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
   }
 
+  private crystal(color: number, intensity: number): THREE.MeshStandardMaterial {
+    return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.15, metalness: 0.1, flatShading: true });
+  }
+
   private build() {
-    const paper = this.mat(C.paper, 0.5);
-    const ink = this.mat(C.ink, 0.35, 0.2);
+    const ivory = this.mat(C.ivory, 0.42);
+    const dark = this.mat(C.dark, 0.5, 0.2);
+    const teal = this.mat(C.teal, 0.45, 0.25);
+    const gold = this.mat(C.gold, 0.3, 0.75);
+    const cyan = this.glow(C.cyan, 1.1);
+    const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material,
+                 pos: [number, number, number], rot: [number, number, number] = [0, 0, 0], scale?: [number, number, number]) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(...pos);
+      m.rotation.set(...rot);
+      if (scale) m.scale.set(...scale);
+      parent.add(m);
+      return m;
+    };
 
-    // body: a soft capsule with a seam band and a small marker badge
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.34, 8, 32), paper);
-    body.scale.set(1, 0.92, 0.86);
-    body.position.y = -0.92;
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.018, 12, 64), this.mat(C.seam, 0.7));
-    band.rotation.x = Math.PI / 2;
-    band.scale.set(1, 0.86, 1);
-    band.position.y = -0.82;
-    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.07, 32), this.glow(C.marker, 0.6));
-    badge.position.set(0.16, -0.7, 0.41);
-    badge.rotation.y = 0.32;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.16, 24), ink);
-    neck.position.y = -0.42;
-    this.root.add(body, band, badge, neck);
-
-    // head: rounded shell, an ink visor set into the front, ear pods
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.66, 64, 40), paper);
-    shell.scale.set(1.14, 0.9, 0.96);
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.6, 64, 40), this.mat(C.ink, 0.12, 0.35));
-    visor.scale.set(1.02, 0.66, 0.62);
-    visor.position.set(0, -0.02, 0.27);
-    this.head.add(shell, visor);
+    // torso, belt, collar, shoulder pads, hex badge
+    add(this.root, new THREE.CapsuleGeometry(0.34, 0.3, 8, 32), ivory, [0, -0.86, 0], [0, 0, 0], [1, 1, 0.84]);
+    add(this.root, new THREE.TorusGeometry(0.33, 0.035, 10, 48), dark, [0, -1.04, 0], [Math.PI / 2, 0, 0], [1, 0.84, 1]);
+    for (const side of [-1, 1]) add(this.root, new THREE.CapsuleGeometry(0.012, 0.22, 4, 8), cyan, [side * 0.19, -0.9, 0.27], [0, 0, side * 0.15]);
+    add(this.root, new THREE.CylinderGeometry(0.2, 0.3, 0.16, 6), teal, [0, -0.4, 0], [0, Math.PI / 6, 0], [1, 1, 0.8]);
+    add(this.root, new THREE.CylinderGeometry(0.31, 0.31, 0.03, 6), gold, [0, -0.47, 0], [0, Math.PI / 6, 0], [1, 1, 0.8]);
     for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.12, 32), ink);
-      ear.rotation.z = Math.PI / 2;
-      ear.position.set(side * 0.74, 0, 0);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 10, 40), this.glow(C.marker, 0.5));
-      ring.rotation.y = Math.PI / 2;
-      ring.position.set(side * 0.81, 0, 0);
-      this.head.add(ear, ring);
+      add(this.root, new THREE.SphereGeometry(0.17, 24, 16), teal, [side * 0.36, -0.5, 0], [0, 0, side * -0.4], [1, 0.62, 0.95]);
+      add(this.root, new THREE.TorusGeometry(0.15, 0.018, 8, 32), gold, [side * 0.37, -0.47, 0], [Math.PI / 2, 0, side * -0.4], [1, 0.95, 1]);
+    }
+    add(this.root, new THREE.CylinderGeometry(0.1, 0.1, 0.035, 6), this.mat(0x123f45, 0.3, 0.3), [0, -0.56, 0.31], [Math.PI / 2, 0, 0]);
+    add(this.root, new THREE.TorusGeometry(0.068, 0.011, 6, 6), cyan, [0, -0.56, 0.33]);
+
+    // upper arms down the sides; forearms crossed over the chest are the "hands" the moods move
+    for (const side of [-1, 1]) {
+      add(this.root, new THREE.CapsuleGeometry(0.1, 0.2, 6, 16), ivory, [side * 0.42, -0.68, 0.06], [0.3, 0, side * 0.25]);
+      add(this.root, new THREE.TorusGeometry(0.085, 0.022, 8, 24), gold, [side * 0.44, -0.8, 0.14], [Math.PI / 2, 0, 0]);
+    }
+    for (const [i, side] of [[0, -1], [1, 1]] as const) {
+      const arm = new THREE.Group();
+      add(arm, new THREE.CapsuleGeometry(0.095, 0.4, 6, 16), ivory, [0, 0, 0], [0, 0, Math.PI / 2 + side * 0.12]);
+      add(arm, new THREE.SphereGeometry(0.1, 20, 14), ivory, [side * -0.28, side * 0.03, 0.02]);
+      add(arm, new THREE.CapsuleGeometry(0.01, 0.2, 4, 8), cyan, [0, 0.07, 0.07], [0, 0, Math.PI / 2 + side * 0.12]);
+      arm.position.set(0, i === 0 ? -0.68 : -0.79, i === 0 ? 0.34 : 0.4);
+      this.hands.push(arm);
+      this.root.add(arm);
     }
 
-    // face on the visor: two eyes, a mouth bar, faint cheeks
+    // legs, knee pads, paws
+    for (const side of [-1, 1]) {
+      add(this.root, new THREE.CapsuleGeometry(0.14, 0.2, 6, 16), ivory, [side * 0.2, -1.3, 0]);
+      add(this.root, new THREE.BoxGeometry(0.17, 0.12, 0.08), teal, [side * 0.2, -1.33, 0.13]);
+      add(this.root, new THREE.TorusGeometry(0.035, 0.012, 6, 16), gold, [side * 0.27, -1.33, 0.15]);
+      add(this.root, new THREE.SphereGeometry(0.17, 24, 16), ivory, [side * 0.21, -1.54, 0.06], [0, 0, 0], [1, 0.52, 1.25]);
+    }
+
+    // tail: an ivory tube curling up behind, cyan rings at the joints, a glowing crystal tip
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.3, -0.06, 0.02),
+      new THREE.Vector3(0.58, 0.12, 0.05), new THREE.Vector3(0.7, 0.45, 0.06),
+    ]);
+    add(this.tail, new THREE.TubeGeometry(curve, 48, 0.075, 16), ivory, [0, 0, 0]);
+    for (const u of [0.25, 0.5, 0.75]) {
+      const ring = add(this.tail, new THREE.TorusGeometry(0.08, 0.014, 8, 24), cyan, curve.getPoint(u).toArray() as [number, number, number]);
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(u));
+    }
+    const tip = add(this.tail, new THREE.ConeGeometry(0.11, 0.34, 5), this.crystal(C.cyan, 0.9), [0.72, 0.6, 0.06]);
+    tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(1));
+    this.tail.position.set(0.28, -1.08, -0.2);
+    this.root.add(this.tail);
+
+    // head: ivory helmet, ink visor, cat ears with cyan rings, side pods with fins
+    add(this.head, new THREE.SphereGeometry(0.66, 64, 40), ivory, [0, 0, 0], [0, 0, 0], [1.1, 0.95, 1]);
+    // visor: a patch of a slightly larger sphere, so it sits flush on the helmet's front
+    add(this.head, new THREE.SphereGeometry(0.672, 64, 40, Math.PI / 2 - 0.78, 1.56, Math.PI / 2 - 0.5, 1.02),
+      this.mat(C.ink, 0.08, 0.4), [0, 0, 0], [0, 0, 0], [1.1, 0.95, 1]);
+    for (const side of [-1, 1]) {
+      add(this.head, new THREE.ConeGeometry(0.25, 0.48, 32), ivory, [side * 0.42, 0.6, -0.04], [0, 0, side * -0.42], [1, 1, 0.55]);
+      add(this.head, new THREE.ConeGeometry(0.16, 0.32, 32), dark, [side * 0.41, 0.58, 0.05], [0, 0, side * -0.42], [1, 1, 0.4]);
+      add(this.head, new THREE.TorusGeometry(0.07, 0.014, 8, 32), cyan, [side * 0.38, 0.56, 0.12], [0, 0, 0]);
+      add(this.head, new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), teal, [side * 0.71, -0.02, 0], [0, 0, Math.PI / 2]);
+      add(this.head, new THREE.TorusGeometry(0.17, 0.022, 10, 40), gold, [side * 0.78, -0.02, 0], [0, Math.PI / 2, 0]);
+      add(this.head, new THREE.CircleGeometry(0.1, 32), cyan, [side * 0.79, -0.02, 0], [0, side * Math.PI / 2, 0]);
+      add(this.head, new THREE.BoxGeometry(0.06, 0.36, 0.14), ivory, [side * 0.86, 0.16, -0.02], [0, 0, side * -0.55]);
+    }
+
+    // face on the visor: almond eyes, stern brows, nose, whisker dots; mouth only shows while talking
     const face = new THREE.Group();
-    face.position.set(0, -0.02, 0.62);
-    const eyeGeo = new THREE.CapsuleGeometry(0.06, 0.1, 6, 16);
+    face.position.set(0, -0.06, 0.665);
+    const eyeGeo = new THREE.SphereGeometry(0.1, 24, 16);
+    eyeGeo.scale(1.3, 0.5, 0.3);
     for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(eyeGeo, this.glow(C.marker, 2.2));
-      eye.position.set(side * 0.2, 0.06, 0);
+      const eye = add(face, eyeGeo, this.glow(C.cyan, 1.1), [side * 0.2, 0.04, -0.02], [0, 0, side * 0.15]) as THREE.Mesh;
       this.eyes.push(eye);
-      const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24),
-        new THREE.MeshBasicMaterial({ color: C.coral, transparent: true, opacity: 0 }));
-      cheek.position.set(side * 0.33, -0.08, -0.02);
+      add(face, new THREE.CapsuleGeometry(0.012, 0.13, 4, 8), cyan, [side * 0.21, 0.15, -0.01], [0, 0, Math.PI / 2 + side * 0.28]);
+      for (const k of [0, 1, 2]) add(face, new THREE.CircleGeometry(0.011, 10), cyan, [side * (0.31 + k * 0.035), -0.07 - k * 0.012, -0.01]);
+      const cheek = add(face, new THREE.CircleGeometry(0.06, 24),
+        new THREE.MeshBasicMaterial({ color: C.coral, transparent: true, opacity: 0 }), [side * 0.33, -0.1, -0.02]);
       this.cheeks.push(cheek);
-      face.add(eye, cheek);
     }
-    this.mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.12, 6, 12), this.glow(C.marker, 1.8));
-    this.mouth.rotation.z = Math.PI / 2;
-    this.mouth.position.set(0, -0.15, 0);
-    face.add(this.mouth);
+    add(face, new THREE.CircleGeometry(0.035, 3), cyan, [0, -0.09, 0], [0, 0, -Math.PI / 2]);
+    this.mouth = add(face, new THREE.CapsuleGeometry(0.02, 0.1, 6, 12), cyan, [0, -0.17, 0], [0, 0, Math.PI / 2]);
     this.head.add(face);
 
-    // antenna with a bulb that lights the head while thinking
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.3, 12), ink);
-    stalk.position.set(0.16, 0.68, 0);
-    stalk.rotation.z = -0.25;
-    this.bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), this.glow(C.marker, 0.6));
-    this.bulb.position.set(0.2, 0.86, 0);
-    this.bulbLight = new THREE.PointLight(C.marker, 0.3, 2.2, 2);
-    this.bulbLight.position.copy(this.bulb.position);
-    this.head.add(stalk, this.bulb, this.bulbLight);
-    this.head.position.y = 0.18;
+    // gold crown and the amber crystal horn: it glows and lights the head while thinking
+    add(this.head, new THREE.CylinderGeometry(0.12, 0.17, 0.08, 6), gold, [0, 0.62, 0.14], [-0.2, 0, 0]);
+    this.bulb = add(this.head, new THREE.OctahedronGeometry(0.15), this.crystal(C.amber, 0.3), [0, 0.86, 0.12], [-0.1, 0.35, 0], [0.75, 2.0, 0.6]);
+    this.bulbLight = new THREE.PointLight(C.amber, 0.3, 2.4, 2);
+    this.bulbLight.position.set(0, 0.95, 0.25);
+    this.head.add(this.bulbLight);
+    this.head.position.y = 0.3;
     this.root.add(this.head);
 
-    // floating hands
-    for (const side of [-1, 1]) {
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 32, 20), paper);
-      hand.scale.set(1, 1.1, 0.9);
-      hand.position.set(side * 0.72, -0.95, 0.15);
-      this.hands.push(hand);
-      this.root.add(hand);
+    // floating data cube in an orbit ring, and a few crystal sparks
+    add(this.cube, new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshStandardMaterial({
+      color: C.cyan, emissive: C.cyan, emissiveIntensity: 0.5, transparent: true, opacity: 0.45, roughness: 0.1 }), [0, 0, 0]);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.22, 0.22, 0.22)),
+      new THREE.LineBasicMaterial({ color: 0xc8f7ff }));
+    this.cube.add(edges);
+    add(this.cube, new THREE.TorusGeometry(0.24, 0.006, 6, 64), cyan, [0, 0, 0], [Math.PI / 2 - 0.3, 0, 0.2], [1.35, 1, 1]);
+    this.cube.position.set(-1.0, -0.4, 0.1);
+    this.root.add(this.cube);
+    for (const [x, y, z, c] of [[-1.15, 0.25, 0, C.cyan], [-0.75, -1.05, 0.2, C.cyan], [0.95, 0.35, 0, 0x3fd6a4], [1.05, -0.95, 0.1, 0x3fd6a4]] as const) {
+      this.sparks.push(add(this.scene, new THREE.OctahedronGeometry(0.05), this.glow(c, 1.4), [x, y, z], [0, 0, 0], [0.7, 1.2, 0.7]));
     }
 
     // soft contact shadow
@@ -321,18 +376,28 @@ export class Character {
     this.bulbLight.intensity = s.glow * 0.8;
     for (const c of this.cheeks) (c.material as THREE.MeshBasicMaterial).opacity = s.cheek;
 
-    // hands: drift idle, come together while thinking, gesture while talking, up when happy
+    this.mouth.visible = m === 'talking' || m === 'happy';
+
+    // forearms: crossed at rest, the top one lifts to the chin while thinking, gestures while talking, both up when happy
     this.hands.forEach((h, i) => {
-      const side = i === 0 ? -1 : 1;
-      let x = side * 0.72, y = -0.95 + (still ? 0 : Math.sin(t * 1.7 + i) * 0.03), z = 0.15;
-      if (m === 'thinking') { x = side * 0.32; y = -0.62; z = 0.5; }
-      if (m === 'talking' && i === 1) { y += Math.sin(t * 3.1) * 0.12 + 0.12; x += 0.05; }
-      if (m === 'happy') { y = -0.45 + s.hop; x = side * 0.82; }
-      if (m === 'listening') { z = 0.3; }
+      let x = 0, y = i === 0 ? -0.68 : -0.79, z = i === 0 ? 0.34 : 0.4;
+      if (m === 'thinking' && i === 0) { x = 0.12; y = -0.5; z = 0.42; }
+      if (m === 'talking' && i === 0) { y += Math.sin(t * 3.1) * 0.05 + 0.04; }
+      if (m === 'happy') { y += 0.14 + s.hop; }
+      if (m === 'listening') { z += 0.04; }
       h.position.x = follow(h.position.x, x, 6 * k, dt);
       h.position.y = follow(h.position.y, y, 6 * k, dt);
       h.position.z = follow(h.position.z, z, 6 * k, dt);
     });
+
+    // tail sways (faster when happy), cube spins and floats, sparks turn
+    const wag = m === 'happy' ? 4.5 : 1.3;
+    this.tail.rotation.y = still ? 0 : Math.sin(t * wag) * 0.25;
+    this.tail.rotation.z = still ? 0 : Math.sin(t * wag * 0.7 + 1) * 0.08;
+    this.cube.rotation.y = still ? 0.6 : t * 0.8;
+    this.cube.rotation.x = still ? 0.4 : t * 0.5;
+    this.cube.position.y = -0.4 + (still ? 0 : Math.sin(t * 1.3 + 2) * 0.06);
+    if (!still) this.sparks.forEach((p, i) => { p.rotation.y = t * (0.8 + i * 0.3); });
   }
 }
 
