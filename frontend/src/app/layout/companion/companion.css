@@ -1,4 +1,4 @@
-:host { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+:host { display: flex; flex-direction: column; min-height: 0; height: 100%; container: companion / inline-size; }
 
 /* physics state written by companion.ts each frame: tilt (--rx, --ry), pop (--s), glare (--gx) */
 .companion {
@@ -151,6 +151,21 @@ textarea::placeholder { color: var(--pencil); }
 :host ::ng-deep .spark {
   position: absolute; left: 0; top: 0; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
   background: var(--c, #f2a6b8); box-shadow: 0 0 8px var(--c, #f2a6b8); will-change: transform, opacity;
+}
+
+/* ── split: wide panel puts Thurday's box on the left, the balloon on the right, tail pointing at her ──
+   520px matches SPLIT in companion.ts (which picks the tail side) */
+@container companion (min-width: 520px) {
+  .companion { display: grid; grid-template-columns: minmax(180px, 40%) 1fr; grid-template-rows: minmax(0, 1fr); align-items: stretch; column-gap: 30px; }
+  .ai-box { grid-column: 1; grid-row: 1; height: auto; min-height: 0; container-type: size; }
+  /* a tall case: she stands on the floor at the bottom, headroom above (the canvas keeps the stacked 4:5 framing) */
+  .ai-box canvas { inset: auto 0 34px 0; height: auto; aspect-ratio: 4 / 5; max-height: calc(100% - 34px); }   /* 34px: the name plate */
+  .ai-box .floor { height: calc(min(42.5cqw, 34cqh) + 34px); }
+  .ai-box .floor .shadow { top: auto; bottom: calc(34px + 3cqw); }
+  .ai-box { background:
+    radial-gradient(70% 40% at 50% 72%, rgb(95 212 230 / .13), transparent 70%),
+    linear-gradient(180deg, rgb(255 255 255 / .05), rgb(255 255 255 / .015) 60%, rgb(0 0 0 / .25)); }
+  .balloon { grid-column: 2; grid-row: 1; min-height: 0; margin-bottom: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8,14 +8,24 @@ import { frameLoop, Spring } from '../../shared/spring';
 import type { Character } from './character';
 
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TAIL = 26;                        // px the balloon's tail hangs below it, down toward the box
+const TAIL = 26;                        // px the balloon's tail reaches out toward the box (down when stacked, left when split)
+const SPLIT = 520;                      // companion width at which the box moves to the left of the balloon (matches the CSS container query)
 const RADIUS = 24;
 const SPARK_COLORS = ['#f6c1a8', '#ec93ad', '#b98ad8', '#5fd4e6', '#f1ece7'];
 const clamp = (v: number, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
 
-/** Rounded rectangle plus a curved tail whose tip sits `tip` px off-centre: one outline, so the tail has no seam. */
-export function balloonPath(w: number, h: number, tip: number): string {
+/** Rounded rectangle plus a curved tail whose tip sits `tip` px off its rest point: one outline, so the tail has no seam.
+ *  side 'down': tail from the bottom centre (box below). side 'left': tail from the left edge near the head (box to the left). */
+export function balloonPath(w: number, h: number, tip: number, side: 'down' | 'left' = 'down', headY = h * 0.38): string {
   const r = RADIUS, b = 15, cx = w / 2, tx = cx + tip, L = TAIL;
+  if (side === 'left') {
+    const y0 = clamp(headY, r + b + 4, h - r - b - 4), ty = y0 + tip;
+    return `M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} `
+      + `H${r} A${r},${r} 0 0 1 0,${h - r} V${y0 + b} `
+      + `C${-L * 0.35},${y0 + b * 0.4} ${-L * 0.7},${ty + 4} ${-L},${ty} `
+      + `C${-L * 0.6},${ty - 6} ${-L * 0.3},${y0 - b * 0.2} 0,${y0 - b} `
+      + `V${r} A${r},${r} 0 0 1 ${r},0 Z`;
+  }
   return `M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} `
     + `H${cx + b} C${cx + b * 0.4},${h + L * 0.35} ${tx + 4},${h + L * 0.7} ${tx},${h + L} `
     + `C${tx - 6},${h + L * 0.6} ${cx - b * 0.2},${h + L * 0.3} ${cx - b},${h} `
@@ -70,6 +80,8 @@ export class CompanionPanel {
   private gx = new Spring(0, 0, 50, 12);
   private sparks: Spark[] = [];
   private size = { w: 0, h: 0 };
+  private side: 'down' | 'left' = 'down';
+  private headY = 0;                    // split layout: where her head is, in balloon coordinates
   private loop = frameLoop(dt => this.frame(dt));
   private typer?: ReturnType<typeof setInterval>;
   private shownFor?: Line;
@@ -116,9 +128,11 @@ export class CompanionPanel {
     }
     this.character.setMood(this.c.mood());
     const stage = this.stage().nativeElement;
-    const size = () => this.character?.resize(stage.clientWidth, stage.clientHeight);
-    const ro = new ResizeObserver(size);
-    ro.observe(stage);
+    let pending = 0;                                    // coalesce a drag's many resize events into one per frame
+    const canvas = this.canvas().nativeElement;           // size from the canvas: in the split layout it is shorter than the box
+    const size = () => { pending = 0; this.character?.resize(canvas.clientWidth, canvas.clientHeight); };
+    const ro = new ResizeObserver(() => { if (!pending) pending = requestAnimationFrame(size); });
+    ro.observe(canvas);
     size();
     // draw only while the panel is on screen and the tab is visible
     let onScreen = true;
@@ -130,7 +144,7 @@ export class CompanionPanel {
     addEventListener('pointermove', look, { passive: true });
     sync();
     this.destroyRef.onDestroy(() => {
-      ro.disconnect(); io.disconnect();
+      ro.disconnect(); io.disconnect(); cancelAnimationFrame(pending);
       document.removeEventListener('visibilitychange', sync);
       removeEventListener('pointermove', look);
     });
@@ -189,14 +203,21 @@ export class CompanionPanel {
 
   private mountBalloon() {
     const balloon = this.balloon().nativeElement;
+    const root = this.root().nativeElement;
     const ro = new ResizeObserver(() => {
       this.size = { w: balloon.clientWidth, h: balloon.clientHeight };
+      this.side = root.clientWidth >= SPLIT ? 'left' : 'down';
+      const cv = this.canvas().nativeElement.getBoundingClientRect();
+      this.headY = cv.top + cv.height * 0.32 - balloon.getBoundingClientRect().top;   // head ≈ upper third of her frame
+      balloon.style.transformOrigin = this.side === 'left' ? `${-TAIL}px ${this.headY}px` : '';   // swing from the tail tip
       const svg = this.shapeSvg().nativeElement;
       svg.setAttribute('width', String(this.size.w));
       svg.setAttribute('height', String(this.size.h + TAIL));
       this.drawOutline();
     });
     ro.observe(balloon);
+    ro.observe(root);
+    ro.observe(this.stage().nativeElement);
     if (REDUCED) { this.destroyRef.onDestroy(() => ro.disconnect()); return; }
 
     const move = (e: PointerEvent) => {
@@ -206,7 +227,9 @@ export class CompanionPanel {
       const ny = clamp((e.clientY - (r.top + r.height / 2)) / (r.height / 2));
       this.ry.target = inside ? nx * 3.5 : 0;           // the glass leans toward the hand, only when it is near
       this.rx.target = inside ? -ny * 2.5 : 0;
-      this.tip.target = clamp((e.clientX / innerWidth) * 2 - 1) * 14;   // she turns her head; the tail follows
+      this.tip.target = this.side === 'left'
+        ? clamp((e.clientY / innerHeight) * 2 - 1) * 12               // box on the left: the tail tip rides up and down
+        : clamp((e.clientX / innerWidth) * 2 - 1) * 14;               // she turns her head; the tail follows
       this.gx.target = (e.clientX / innerWidth) * 2 - 1;
       this.loop.kick();
     };
@@ -217,7 +240,7 @@ export class CompanionPanel {
   private drawOutline() {
     const { w, h } = this.size;
     if (w < RADIUS * 2 + 32) return;
-    this.outline().nativeElement.setAttribute('d', balloonPath(w, h, this.tip.x));
+    this.outline().nativeElement.setAttribute('d', balloonPath(w, h, this.tip.x, this.side, this.headY));
   }
 
   /** Give the balloon a push: dv on its scale (pop or squash), dt on the tail tip. */

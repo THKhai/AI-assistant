@@ -8,6 +8,8 @@ import { CompanionPanel } from './companion/companion';
 import { navFor } from './nav';
 import { frameLoop, Spring } from '../shared/spring';
 
+const PANE_MIN = 392, PANE_DEFAULT = 680, MAIN_MIN = 676;   // MAIN_MIN = sidebar 236 + room for the page 440 (also in shell.css)
+
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, CompanionPanel],
@@ -23,6 +25,7 @@ export class Shell {
   readonly groups = computed(() => navFor(this.session.role()));
   readonly menuOpen = signal(false);
   readonly companionOpen = signal(false);   // narrow screens: the companion is a sheet
+  readonly paneW = signal(Number(localStorage.getItem('pane-w')) || PANE_DEFAULT);   // wide screens: drag its left edge
   readonly pageTitle = signal('Home');
   readonly pageIcon = signal('auto_stories');
 
@@ -53,4 +56,34 @@ export class Shell {
     addEventListener('pointermove', move, { passive: true });
     this.destroyRef.onDestroy(() => { removeEventListener('pointermove', move); loop.stop(); });
   }
+
+  // ── assistant panel width: grows to the left, the page keeps at least MAIN_MIN ──
+
+  startResize(e: PointerEvent) {
+    if (e.button !== 0) return;
+    const grip = e.currentTarget as HTMLElement;
+    grip.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.paneW();
+    const move = (ev: PointerEvent) => this.setPane(w0 + (x0 - ev.clientX));   // dragging left widens
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); this.savePane(); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+  }
+
+  nudgePane(e: KeyboardEvent) {
+    const step = e.key === 'ArrowLeft' ? 32 : e.key === 'ArrowRight' ? -32 : 0;
+    if (!step) return;
+    e.preventDefault();
+    this.setPane(this.paneW() + step);
+    this.savePane();
+  }
+
+  resetPane() { this.paneW.set(PANE_DEFAULT); localStorage.removeItem('pane-w'); }   // CSS min() still fits it to the window
+
+  private setPane(w: number) {
+    const max = Math.max(PANE_MIN, innerWidth - MAIN_MIN);
+    this.paneW.set(Math.round(Math.min(max, Math.max(PANE_MIN, w))));
+  }
+
+  private savePane() { localStorage.setItem('pane-w', String(this.paneW())); }
 }

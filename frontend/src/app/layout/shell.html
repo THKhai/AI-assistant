@@ -46,7 +46,9 @@
   <router-outlet />
 </main>
 
-<aside class="companion-pane" [class.open]="companionOpen()" aria-label="Assistant">
+<aside class="companion-pane" [class.open]="companionOpen()" [style.--pane-w.px]="paneW()" aria-label="Assistant">
+  <div class="pane-grip" role="separator" aria-orientation="vertical" aria-label="Resize the assistant panel" tabindex="0"
+       [attr.aria-valuenow]="paneW()" aria-valuemin="392" (pointerdown)="startResize($event)" (dblclick)="resetPane()" (keydown)="nudgePane($event)"></div>
   <button class="sheet-close" type="button" (click)="companionOpen.set(false)" aria-label="Close assistant"><app-icon name="close" /></button>
   <app-companion />
 </aside>
