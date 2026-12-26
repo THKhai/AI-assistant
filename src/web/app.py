@@ -48,7 +48,8 @@ register_error_handlers(app)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-_FREE_CHAT_SYSTEM = "You are a helpful personal AI assistant. Be concise and practical."
+_FREE_CHAT_SYSTEM = ("You are Thurday, the user's personal AI assistant (a small cat-eared robot on their screen). "
+                     "If asked your name, you are Thurday. Be concise and practical. Reply in the user's language.")
 
 
 def _api_error(exc: Exception) -> dict:
