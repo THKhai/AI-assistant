@@ -81,6 +81,11 @@ export class Shell {
 
   paneMax() { return Math.max(PANE_MIN, document.documentElement.clientWidth - MAIN_MIN); }   // clientWidth: no scrollbar
 
+  /** On sign-out, drop the saved chat ids so the next person on this browser starts clean. */
+  forgetChats() {
+    Object.keys(localStorage).filter(k => k.startsWith('thurday-chat:')).forEach(k => localStorage.removeItem(k));
+  }
+
   resetPane() { this.paneW.set(PANE_DEFAULT); localStorage.removeItem('pane-w'); }   // CSS min() still fits it to the window
 
   private setPane(w: number) {

@@ -35,10 +35,11 @@ export class Companion {
     this.greeted = true;
     const me = await this.session.load();
     if (!me) return;
-    await this.restoreChat(me.username);
+    const resumed = await this.restoreChat(me.username);   // picking up an earlier chat: no greeting after it
     const hour = new Date().getHours();
     const hello = hour < 11 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     if (me.role === 'demo') {
+      if (resumed) return;
       this.say(`${hello}! I'm Thurday, your assistant. Ask me about the sample notes, or just chat.`);
       return;
     }
@@ -51,6 +52,7 @@ export class Companion {
         this.mood.set('talking');
         return;
       }
+      if (resumed) return;
       const open = o.today.tasks.filter(t => t.status !== 'done');
       const due = dueNow(cards).length;
       const parts = [
@@ -66,14 +68,15 @@ export class Companion {
   }
 
   /** One chat per user per browser: reload keeps the conversation, another account gets its own. */
-  private async restoreChat(username: string) {
+  private async restoreChat(username: string): Promise<boolean> {
     const key = `thurday-chat:${username}`;
     const saved = localStorage.getItem(key);
     if (saved) this.chatId = saved; else localStorage.setItem(key, this.chatId);
     try {
       const turns = await this.api.get<{ role: 'user' | 'assistant'; content: string }[]>(`/api/chat/history?session_id=${encodeURIComponent(this.chatId)}`);
       if (turns.length) this.lines.set(turns.map(t => ({ role: t.role, text: t.content })));
-    } catch { /* no history is fine: start fresh */ }
+      return turns.length > 0;
+    } catch { return false; /* no history is fine: start fresh */ }
   }
 
   private say(text: string, extra: Partial<Line> = {}) {

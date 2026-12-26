@@ -32,7 +32,7 @@
         <span class="u-role">{{ session.me()?.role ?? '' }}</span>
       </span>
     </div>
-    <form action="/logout" method="post">
+    <form action="/logout" method="post" (submit)="forgetChats()">
       <button type="submit" class="nav-btn"><app-icon name="logout" /><span class="nav-text">Sign out</span></button>
     </form>
   </div>
