@@ -32,7 +32,13 @@ from src.core.services import (
     get_user_service, get_token_service, get_conversation_service,
 )
 
-app = FastAPI(title="AI Assistant")
+app = FastAPI(
+    title="AI Assistant",
+    # the schema maps every route, admin ones included; opt in with API_DOCS=1 on a dev box only
+    docs_url="/docs" if config.API_DOCS else None,
+    redoc_url="/redoc" if config.API_DOCS else None,
+    openapi_url="/openapi.json" if config.API_DOCS else None,
+)
 log = get_logger("web")
 
 app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)

@@ -60,6 +60,8 @@ TOTP_ISSUER = os.getenv("TOTP_ISSUER", "AI Assistant")
 
 # "dev" = HTTP localhost, "prod" = HTTPS behind Cloudflare Tunnel
 ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
+# /docs, /redoc, /openapi.json list every route (admin ones too) with no login: off unless asked for
+API_DOCS = os.getenv("API_DOCS", "0") == "1"
 
 # Optional: paths to TLS cert/key for local HTTPS (leave blank to use HTTP)
 HTTPS_CERT_FILE = os.getenv("HTTPS_CERT_FILE", "")
