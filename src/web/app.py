@@ -813,6 +813,21 @@ async def _start_demo_reset():
         asyncio.create_task(_demo_reset_loop())
 
 
+async def _warm_embedder():
+    try:
+        from src.core.embedder import get_embedder
+        await asyncio.to_thread(get_embedder)
+        log.info("embedding model loaded")
+    except Exception:                       # a failed warm-up only means the first /ask loads it, as before
+        log.exception("embedding warm-up failed")
+
+
+@app.on_event("startup")
+async def _start_embed_warmup():
+    if config.EMBED_WARMUP:
+        app.state.embed_warmup = asyncio.create_task(_warm_embedder())   # server answers meanwhile
+
+
 @app.on_event("startup")
 async def _start_bot():
     if config.RUN_BOT_IN_WEB:

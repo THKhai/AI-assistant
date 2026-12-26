@@ -28,6 +28,8 @@ QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 COLLECTION_NAME = "personal_kb"
 
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+# load the embedding model in the background at web startup, so the first /ask is not ~1 minute (owner 2026-12-27)
+EMBED_WARMUP = os.getenv("EMBED_WARMUP", "1") == "1"
 
 SQLITE_PATH = str(BASE_DIR / "data" / "sqlite" / "app.db")
 RAW_DATA_PATH = str(BASE_DIR / "data" / "raw")

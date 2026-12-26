@@ -80,3 +80,22 @@ def test_missing_token_keeps_web_running(web, monkeypatch):
     with TestClient(app) as c:
         assert c.get("/health").status_code == 200
     assert calls == []
+
+
+def test_startup_warms_the_embedder_in_the_background(web, monkeypatch):
+    import sys
+    import time
+    app, _ = web
+    loaded = []
+    monkeypatch.setattr(config, "RUN_BOT_IN_WEB", False)
+    monkeypatch.setattr(config, "EMBED_WARMUP", True)
+    # a stand-in module: importing the real one pulls in torch (~1 min cold)
+    fake = SimpleNamespace(get_embedder=lambda: time.sleep(0.3) or loaded.append(1))
+    monkeypatch.setitem(sys.modules, "src.core.embedder", fake)
+    with TestClient(app) as c:
+        assert c.get("/health").status_code == 200   # answers while the model is still loading
+        assert loaded == []
+        deadline = time.time() + 5
+        while not loaded and time.time() < deadline:
+            time.sleep(0.05)
+    assert loaded == [1]

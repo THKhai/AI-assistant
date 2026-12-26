@@ -1,6 +1,7 @@
 """Shared fixtures: every test gets its own temporary SQLite DB built by the real migrations."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -13,6 +14,8 @@ _logger._LOG_DIR = Path(tempfile.mkdtemp(prefix="ha-test-logs-"))
 _logger._LOG_FILE = _logger._LOG_DIR / "app.log"
 
 from src.core import config, db, migrate  # noqa: E402
+os.environ["EMBED_WARMUP"] = "0"   # startup events must not load the real model; env survives config reloads
+config.EMBED_WARMUP = False
 from src.core.services import user_service  # noqa: E402
 
 
