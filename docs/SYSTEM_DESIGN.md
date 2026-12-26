@@ -1,11 +1,11 @@
-# Tài liệu thiết kế hệ thống: Trợ lý AI cá nhân (Second Brain + Room Agent)
+# Tài liệu thiết kế hệ thống: Phòng điều khiển agent (Agent Control Room)
 
 | | |
 |---|---|
-| Phiên bản | 0.1 (bản nháp để chủ dự án duyệt) |
-| Ngày | 2026-12-24 |
-| Trạng thái | **Đề xuất.** Các mục ghi "🔴 chờ quyết định" chưa được chốt |
-| Liên quan | `claude/ARCHITECTURE_TARGET.md` (refactor S0–S9), `PLAN-2026-11-10.md`, `claude/QUESTIONS.md` (Q5) |
+| Phiên bản | 0.2 (đổi hướng; bản 0.1 "Second Brain + Room Agent" nằm trong lịch sử git) |
+| Ngày | 2026-12-26 |
+| Trạng thái | **Đã chốt hướng** (chủ dự án đồng ý 2026-12-26). Các mục ghi "🔴 chờ quyết định" chưa chốt |
+| Liên quan | `PLAN-2026-11-10.md` (mục E0, MVP M1–M4), `claude/ARCHITECTURE_TARGET.md` (S0–S9), `claude/QUESTIONS.md` |
 
 Mục lục:
 1. Bối cảnh và tầm nhìn
@@ -24,26 +24,28 @@ Mục lục:
 ## 1. Bối cảnh và tầm nhìn
 
 ### 1.1 Vấn đề
-1. **Quên kiến thức đã học.** Chủ dự án học nhiều thứ cùng lúc (AI Engineering, TOEIC, ghi chú dự án). Ghi chú nằm rải rác, đọc một lần rồi quên, không có ai nhắc ôn đúng lúc.
-2. **Quản lý căn phòng thủ công.** Đèn, máy lạnh, rèm, khoá cửa đang được bật tắt bằng tay hoặc qua nhiều app riêng lẻ, không có một nơi ra lệnh bằng ngôn ngữ tự nhiên và không có luật chung (ví dụ "sau 23h không bật đèn trắng").
-3. **Trợ lý có sẵn không với tới.** Claude Duet (Anthropic, 10/2026) là quản gia số chạy trên máy ảo ở cloud. Nó kiểm tra app "vài giờ một lần", không vào được mạng LAN trong nhà và không giữ kiến thức riêng tư trên máy của người dùng.
+1. **Nhiều session Claude Code chạy song song, không ai nhìn tổng thể.** Chủ dự án chạy cùng lúc nhiều session: coding, Duet (điều phối), QC, monitor. Muốn biết session nào đang làm gì, kẹt ở đâu, đã commit gì thì phải mở từng cửa sổ và đọc lại.
+2. **Phân việc bằng tay.** Mỗi mục tiêu phải tự chia thành task, tự chép prompt sang từng session, tự nhớ task nào đã giao cho ai.
+3. **Quyết định bị chôn trong transcript.** "Hôm qua đã chốt gì về token Telegram?" chỉ tìm được bằng cách lục lại hội thoại. Sổ chính `kai-os` (GitHub) có ghi chú, nhưng không hỏi đáp được.
+4. **Claude Duet không lấp được chỗ này.** Duet làm tốt việc quản gia (nhắc việc, lịch) nhưng chạy trên VM ở cloud, không đọc session Claude Code trên máy, và thiết lập nhiều session với nó khá phức tạp.
 
 ### 1.2 Tầm nhìn
-> Một trợ lý AI tự host, **vừa là bộ nhớ thứ hai** (lưu kiến thức, trả lời có nguồn, chủ động gợi nhớ theo lịch ôn), **vừa quản lý căn phòng** (điều khiển thiết bị qua MCP, hỏi xác nhận trước việc nguy hiểm). Dữ liệu nằm trong nhà người dùng.
+> Một web app tự host cho phép **nhìn thấy mọi session Claude Code đang làm gì**, **hỏi lại những gì chúng đã quyết định**, và **giao việc mới cho chúng** qua một agent điều phối dùng DeepSeek. Người dùng luôn là người duyệt cuối cùng.
 
 ### 1.3 Mục tiêu
 | # | Mục tiêu | Đo bằng |
 |---|---|---|
-| G1 | Nhớ lâu hơn những gì đã học | Tỉ lệ nhớ đúng khi ôn ≥ 80% sau 30 ngày |
-| G2 | Hỏi kiến thức của chính mình, có nguồn | hit@5 của retrieval ≥ 0.85, faithfulness ≥ 0.9 |
-| G3 | Điều khiển phòng bằng lời, an toàn | 100% hành động rủi ro cao đều qua bước xác nhận; 0 hành động lọt qua test prompt injection |
-| G4 | Portfolio cho vị trí AI Engineer | Demo công khai, README có số đo eval |
+| G1 | Biết tình trạng mọi session trong 10 giây | Màn hình tổng quan cập nhật ≤ 60 s sau sự kiện cuối của session |
+| G2 | Hỏi lại quyết định trong các session và `kai-os`, có nguồn | hit@5 ≥ 0.85, faithfulness ≥ 0.9 trên bộ câu hỏi về session |
+| G3 | Giao việc an toàn | 100% job chạy đều qua bước duyệt; 0 secret lọt ra khỏi máy trong test redaction |
+| G4 | Portfolio AI Engineer | Demo công khai với session mẫu; README có số đo eval của tóm tắt, RAG và agent điều phối |
 
 ### 1.4 Ngoài phạm vi
-- Multi-tenant SaaS (nhiều nhà dùng chung một server).
-- Thiết bị thật ở MVP (dùng phòng giả; thiết bị thật ở giai đoạn 3).
-- Viết lại planner hội thoại cũ, lịch AI tự chạy, quy trình dựng video.
-- App di động riêng (dùng Telegram và web).
+- Quản lý căn phòng, thiết bị IoT (gác lại, có thể quay lại sau).
+- Nhắc việc kiểu quản gia, lịch hằng ngày (Claude Duet đã làm). Phần goals/reminder hiện có vẫn chạy nhưng không phát triển thêm.
+- Điều khiển agent khác ngoài Claude Code (Cursor, Codex…) ở MVP.
+- Chạy Claude Code trên server. Claude Code chỉ chạy trên máy của chủ dự án qua runner.
+- Multi-tenant SaaS.
 
 ---
 
@@ -52,39 +54,40 @@ Mục lục:
 ### 2.1 Bên liên quan và persona
 | Persona | Mô tả | Nhu cầu chính |
 |---|---|---|
-| **Chủ nhà (Owner)** | Người cài và sở hữu hệ thống; vai trò `admin` | Ôn kiến thức, điều khiển phòng, duyệt hành động rủi ro, quản trị người dùng |
-| **Thành viên (Member)** | Người nhà, dùng chung một bản cài | Hỏi kiến thức của mình, điều khiển thiết bị được phép |
-| **Khách demo (Demo)** | Recruiter, người xem portfolio | Thử hỏi đáp và phòng ảo mà không chạm dữ liệu thật; có quota |
-| **Agent bên ngoài** | Claude Desktop/Code, Claude Duet (qua custom connector) | Gọi tool của hệ thống qua MCP |
-| **Hệ thống bên ngoài** | DeepSeek API, Telegram Bot API, MCP server thiết bị | Cung cấp LLM, kênh nhắn tin, "tay chân" |
+| **Chủ dự án (Owner)** | Người cài hệ thống, chạy các session Claude Code; vai trò `admin` | Xem tổng quan, hỏi lại quyết định, giao và duyệt job, quản lý runner |
+| **Khách demo (Demo)** | Recruiter, người xem portfolio | Xem bộ session mẫu, thử hỏi đáp và thử "giao việc" ở chế độ giả lập; có quota |
+| **Session Claude Code** | Các phiên làm việc trên máy chủ dự án | Là đối tượng được quan sát; nhận job qua runner |
+| **Runner local** | Process nhỏ chạy trên PC chủ dự án | Đọc transcript, lọc secret, đẩy lên server; nhận job và chạy `claude -p` |
+| **Hệ thống bên ngoài** | DeepSeek API, Telegram Bot API, GitHub (`kai-os`) | LLM, kênh thông báo/duyệt, nguồn ghi chú |
 
 ### 2.2 Đề xuất giá trị
-- **Riêng tư:** kiến thức và lịch sử nằm trên server trong nhà; embedding chạy local.
-- **Đúng lúc:** ôn tập theo lịch SM-2 và nhắc việc theo phút (tick 60 giây), không phải "vài giờ một lần".
-- **Hành động có kiểm soát:** LLM chỉ đề xuất; người dùng duyệt hành động rủi ro.
-- **Mở rộng bằng MCP:** thêm "tay chân" mới bằng cách nối MCP server, không cần sửa lõi.
+- **Một màn hình cho mọi session:** trạng thái, tóm tắt, file đã sửa, commit, chỗ đang chờ người dùng.
+- **Bộ nhớ chung:** quyết định trong transcript và `kai-os` hỏi được bằng ngôn ngữ tự nhiên, có trích nguồn.
+- **Giao việc có kiểm soát:** DeepSeek đề xuất cách chia việc; người dùng duyệt từng job trước khi runner chạy.
+- **Riêng tư:** transcript được lọc secret ngay trên máy trước khi rời đi; embedding chạy local.
 
 ### 2.3 So sánh với giải pháp có sẵn
-| Tiêu chí | Hệ thống này | Claude Duet | Anki / Obsidian | Home Assistant app |
+| Tiêu chí | Hệ thống này | Claude Duet | `claude --resume` / cửa sổ terminal | LangSmith / Langfuse |
 |---|---|---|---|---|
-| Hỏi đáp trên kiến thức riêng, có nguồn | ✅ RAG local | ⚠️ qua connector, dữ liệu lên cloud | ❌ | ❌ |
-| Gợi nhớ theo lịch ôn | ✅ SM-2 + Telegram | ❌ | ✅ (thẻ tự tạo) | ❌ |
-| Điều khiển thiết bị trong LAN | ✅ qua MCP | ❌ chạy trên VM cloud | ❌ | ✅ (không có agent hội thoại) |
-| Phản ứng theo phút | ✅ | ❌ (vài giờ) | — | ✅ |
-| Tự host, không tốn hạn mức Claude | ✅ | ❌ | ✅ | ✅ |
+| Thấy mọi session Claude Code cùng lúc | ✅ | ❌ | ❌ (từng session một) | ❌ (chỉ app tự instrument) |
+| Hỏi lại quyết định qua nhiều session | ✅ RAG | ⚠️ trong phạm vi Duet | ❌ | ❌ |
+| Chia mục tiêu thành job và giao cho Claude Code | ✅ có duyệt | ⚠️ qua cấu hình phức tạp | ❌ | ❌ |
+| Chạy trên máy người dùng, dữ liệu không lên cloud thứ ba | ✅ (chỉ đoạn đã lọc tới DeepSeek) | ❌ | ✅ | ⚠️ tuỳ bản |
+| Tốn hạn mức Claude cho phần điều phối | ❌ (dùng DeepSeek) | ✅ | — | — |
 
 ### 2.4 Luật nghiệp vụ
 | Mã | Luật |
 |---|---|
-| BR-01 | Mỗi bản cài phục vụ **một hộ gia đình**; người dùng trong hộ có vai trò `admin`, `member` hoặc `demo`. |
-| BR-02 | Người dùng chỉ đọc và sửa dữ liệu kiến thức, thẻ ôn, mục tiêu **của chính mình** (lọc theo `user_id`; dữ liệu người khác trả 404, không phải 403). |
-| BR-03 | Mọi thiết bị có mức rủi ro `low` hoặc `high`. Hành động trên thiết bị `high` (khoá cửa, máy sưởi, báo động) **bắt buộc** người dùng xác nhận. |
-| BR-04 | Agent chỉ gọi tool nằm trong **danh sách cho phép** của vai trò. Tool mới từ MCP server mặc định bị khoá cho tới khi admin bật. |
-| BR-05 | Kết quả trả về từ MCP server bên ngoài là **dữ liệu không tin cậy**; không bao giờ được coi là lệnh. |
-| BR-06 | Tài khoản demo dùng kho kiến thức `demo_kb` và **phòng giả riêng**; bị giới hạn 20 câu hỏi/ngày/tài khoản và 200 câu/ngày toàn hệ thống; dữ liệu demo bị xoá lúc 04:00. |
-| BR-07 | Thẻ ôn do LLM sinh ra ở trạng thái `draft`; chỉ vào lịch ôn sau khi người dùng duyệt. |
-| BR-08 | Mọi hành động lên thiết bị được ghi vào nhật ký (ai, lúc nào, tool, tham số, kết quả), kể cả hành động bị từ chối. |
-| BR-09 | Tin nhắn gửi ra ngoài (Telegram) đi qua outbox; gửi lỗi thì thử lại ở tick sau. |
+| BR-01 | Mỗi bản cài phục vụ **một chủ dự án**; vai trò `admin` và `demo`. Mọi bảng dữ liệu có `user_id`; dữ liệu người khác trả 404. |
+| BR-02 | Transcript **được lọc secret trên máy** trước khi gửi lên server hay DeepSeek (token, API key, JWT, mật khẩu, nội dung `.env`, `accountUuid`/`organizationUuid`). Dòng không lọc chắc chắn được thì thay bằng `[redacted]`. |
+| BR-03 | Nội dung transcript, `kai-os` và kết quả tool là **dữ liệu không tin cậy**, không bao giờ được coi là lệnh cho agent điều phối. |
+| BR-04 | Job do LLM đề xuất ở trạng thái `proposed`; **chỉ owner duyệt** mới thành `approved`. Không có chế độ tự duyệt. |
+| BR-05 | Runner chỉ chạy job trong **thư mục dự án nằm trong allowlist** của host đó; không bao giờ dùng `--dangerously-skip-permissions`; quyền tool theo `--allowedTools` của từng dự án. |
+| BR-06 | Mỗi job có giới hạn: thời gian (mặc định 30 phút), số lượt (`--max-turns`), và tối đa 2 job chạy song song trên một host. |
+| BR-07 | Runner xác thực bằng token riêng của host (lưu hash trên server), thu hồi được; runner **chủ động kết nối ra** server, server không bao giờ mở kết nối vào PC. |
+| BR-08 | Mọi job ghi nhật ký: ai duyệt, lúc nào, prompt, dự án, kết quả, chi phí. |
+| BR-09 | Tài khoản demo chỉ thấy **bộ session mẫu** và runner giả lập; quota 20 câu hỏi/ngày/tài khoản, 200 câu/ngày toàn hệ thống; dữ liệu demo xoá lúc 04:00. |
+| BR-10 | Tin nhắn gửi ra ngoài (Telegram) đi qua outbox; gửi lỗi thì thử lại ở tick sau. |
 
 ---
 
@@ -93,43 +96,44 @@ Mục lục:
 ### 3.1 Phạm vi theo giai đoạn
 | Giai đoạn | Nội dung | Thời gian dự kiến (thô) |
 |---|---|---|
-| 0. Dọn nền | Merge S0–S3, deploy bản hiện tại, backup | 24/12 – 31/12 |
-| 1. 🧠 Kiến thức | Ingest, hybrid RAG có nguồn, eval RAG, thẻ ôn + SM-2, gợi nhớ qua Telegram | 3 tuần |
-| 2. 🏠 Phòng | MCP server phòng giả, agent LangGraph có `interrupt()`, guardrails, panel phòng, eval agent | 3 tuần |
-| 3. Kết nối | MCP server ra ngoài (Claude/Duet), knowledge graph, thiết bị thật qua Home Assistant, mã nguồn mở | Chưa cam kết |
+| 0. Nền (đã xong) | Một process, auth + demo, notes + RAG + FTS5, flashcard SM-2, goals, Angular + nhân vật Thurday, deploy `ai.kaitr.dev` | Xong 12/2026 |
+| M1. Quan sát | Runner đọc JSONL, lọc secret, đẩy sự kiện; web: danh sách session + timeline | 1–2 tuần |
+| M2. Tóm tắt | Trạng thái theo luật + tóm tắt DeepSeek cho từng session; Thurday báo cáo | 1 tuần |
+| M3. Bộ nhớ | RAG trên tóm tắt + sự kiện quan trọng + `kai-os`; eval | 1–2 tuần |
+| M4. Giao việc | Agent điều phối LangGraph (chia việc → duyệt → giao), runner chạy `claude -p`, stream kết quả; eval agent | 2–3 tuần |
+| M5. Kênh phụ | Telegram: báo job xong/chờ duyệt, nút Duyệt/Từ chối | Chưa cam kết |
 
 ### 3.2 Yêu cầu chức năng
 | Mã | Yêu cầu | Giai đoạn | Ưu tiên |
 |---|---|---|---|
-| FR-01 | Nạp ghi chú markdown, PDF, URL; chống trùng bằng hash nội dung | 1 | Must |
-| FR-02 | Hỏi đáp trên kiến thức của mình, trả lời kèm nguồn (tài liệu, trang/đoạn) | 1 | Must |
-| FR-03 | Tìm kiếm hybrid: từ khoá (BM25) + vector, có reranker | 1 | Must |
-| FR-04 | Sinh thẻ ôn từ ghi chú bằng LLM; người dùng duyệt, sửa, bỏ | 1 | Must |
-| FR-05 | Lập lịch ôn bằng SM-2; gửi thẻ đến hạn qua Telegram; người dùng chấm Quên/Khó/Được/Dễ | 1 | Must |
-| FR-06 | Bộ eval RAG chạy được bằng một lệnh, lưu kết quả | 1 | Must |
-| FR-07 | Xem trạng thái phòng (thiết bị, cảm biến) theo thời gian thực trên web | 2 | Must |
-| FR-08 | Ra lệnh phòng bằng ngôn ngữ tự nhiên qua web hoặc Telegram | 2 | Must |
-| FR-09 | Hành động rủi ro cao dừng lại chờ xác nhận (nút Duyệt/Từ chối) | 2 | Must |
-| FR-10 | Kịch bản nhiều bước ("đi ngủ") | 2 | Should |
-| FR-11 | Nhật ký hành động, lọc theo thiết bị và người | 2 | Must |
-| FR-12 | Bộ eval agent (tình huống + prompt injection) | 2 | Must |
-| FR-13 | Liên kết tài khoản Telegram với người dùng | 2 | Must |
-| FR-14 | Mục tiêu, task có giờ, nhắc khi còn 25% thời gian, cảnh báo tiến độ 21:00 | Đã có (E0.2–E0.3) | — |
-| FR-15 | Đăng nhập, TOTP, duyệt đăng ký, chế độ demo có quota | Đã có (B4) | — |
-| FR-16 | MCP server đưa kiến thức, mục tiêu, phòng ra cho agent bên ngoài | 3 | Could |
-| FR-17 | Gợi ý "ghi chú liên quan" (knowledge graph) | 3 | Could |
+| FR-01 | Runner đọc tăng dần các file `~/.claude/projects/**/*.jsonl` (theo byte offset), không đọc lại phần đã gửi | M1 | Must |
+| FR-02 | Lọc secret trên máy trước khi gửi (BR-02); có bộ test redaction | M1 | Must |
+| FR-03 | Danh sách session: dự án, nhánh git, lần hoạt động cuối, trạng thái | M1 | Must |
+| FR-04 | Timeline một session: lượt người dùng, trả lời, tool đã gọi, file đã sửa, commit | M1 | Must |
+| FR-05 | Trạng thái theo luật: `active` / `waiting` / `idle` / `error` / `done` | M2 | Must |
+| FR-06 | Tóm tắt session bằng DeepSeek (vài dòng + việc tiếp theo), làm mới khi có sự kiện mới | M2 | Must |
+| FR-07 | Hỏi đáp trên tóm tắt, sự kiện quan trọng và `kai-os`; trả lời kèm nguồn (session, thời điểm / file) | M3 | Must |
+| FR-08 | Đồng bộ `kai-os` từ GitHub (pull định kỳ) và nạp vào kho kiến thức | M3 | Must |
+| FR-09 | Nhập mục tiêu → agent đề xuất danh sách job (prompt, dự án, thứ tự phụ thuộc) | M4 | Must |
+| FR-10 | Duyệt / sửa / từ chối từng job trên web | M4 | Must |
+| FR-11 | Runner nhận job đã duyệt, chạy `claude -p` trong thư mục dự án, stream sự kiện về | M4 | Must |
+| FR-12 | Huỷ job đang chạy | M4 | Must |
+| FR-13 | Quản lý host: đăng ký runner, cấp/thu hồi token, allowlist thư mục | M4 | Must |
+| FR-14 | Bộ eval: tóm tắt, RAG trên session, chia việc + injection | M2–M4 | Must |
+| FR-15 | Thông báo Telegram khi job xong / cần duyệt, nút duyệt | M5 | Could |
+| FR-16 | Notes, RAG, flashcard, goals, auth, demo | Đã có | — |
 
 ### 3.3 Yêu cầu phi chức năng
 | Mã | Yêu cầu |
 |---|---|
-| NFR-01 Hiệu năng | Lệnh phòng có phản hồi đầu tiên < 3 s; hỏi đáp < 8 s (p95); một lệnh chậm không làm trễ nhắc việc (đã có test ở S3) |
-| NFR-02 Riêng tư | Embedding chạy local; chỉ đoạn trích liên quan được gửi cho LLM; không log nội dung bí mật hay token |
-| NFR-03 Tin cậy | Khởi động lại không mất lịch nhắc, lịch ôn hay yêu cầu đang chờ duyệt (trạng thái nằm trong DB) |
-| NFR-04 Bảo mật | JWT + refresh token, TOTP cho admin, CSP, xác thực bắt buộc cho MCP server công khai |
-| NFR-05 Chi phí | Chi phí LLM < 5 USD/tháng khi dùng cá nhân; eval có giới hạn số câu hỏi mỗi lần chạy |
-| NFR-06 Vận hành | Một container ứng dụng; CI chạy test trước khi deploy; backup 3-2-1 |
-| NFR-07 Khả năng kiểm thử | Logic nghiệp vụ là hàm thuần hoặc handler đồng bộ, test được không cần mạng |
-| NFR-08 Tính di động | Cài bằng `docker compose up` trên một máy Linux bất kỳ |
+| NFR-01 Độ trễ | Sự kiện mới hiện trên web ≤ 60 s (runner gửi lô mỗi 10–30 s); hỏi đáp < 8 s (p95) |
+| NFR-02 Riêng tư | Lọc secret trên máy; chỉ đoạn đã lọc tới DeepSeek; embedding local; không log nội dung job hay token |
+| NFR-03 Tin cậy | Runner mất mạng thì giữ offset và gửi lại sau; job `running` khi runner chết chuyển `failed` sau heartbeat timeout; khởi động lại server không mất job chờ duyệt |
+| NFR-04 Bảo mật | JWT + refresh token, TOTP cho admin, token runner riêng từng host, chỉ HTTPS qua Cloudflare |
+| NFR-05 Chi phí | DeepSeek < 5 USD/tháng; chỉ tóm tắt lại khi có ≥ N sự kiện mới; eval có giới hạn số câu |
+| NFR-06 Vận hành | Server: một container; runner: một lệnh `python311 main.py runner`; CI chạy test trước deploy |
+| NFR-07 Kiểm thử | Parser JSONL, redaction, luật trạng thái là hàm thuần, test không cần mạng |
+| NFR-08 Chịu thay đổi | Định dạng JSONL của Claude Code là nội bộ, có thể đổi: parser bỏ qua loại bản ghi lạ, ghi cảnh báo, không sập |
 
 ---
 
@@ -138,163 +142,147 @@ Mục lục:
 ### 4.1 Sơ đồ use case
 ```mermaid
 flowchart LR
-    Owner([Chủ nhà / admin])
-    Member([Thành viên])
+    Owner([Chủ dự án / admin])
     Demo([Khách demo])
-    Ext([Agent bên ngoài<br/>Claude / Duet])
+    Runner([Runner local])
     Clock([Đồng hồ hệ thống])
 
-    subgraph K[🧠 Kiến thức]
-        UC1(UC-01 Nạp ghi chú)
-        UC2(UC-02 Hỏi đáp có nguồn)
-        UC3(UC-03 Duyệt thẻ ôn)
-        UC4(UC-04 Ôn bài theo lịch)
-        UC5(UC-05 Chạy eval RAG)
+    subgraph O[👀 Quan sát]
+        UC1(UC-01 Đồng bộ transcript)
+        UC2(UC-02 Xem tổng quan session)
+        UC3(UC-03 Xem timeline session)
+        UC4(UC-04 Tóm tắt session)
     end
-    subgraph R[🏠 Phòng]
-        UC6(UC-06 Xem trạng thái phòng)
-        UC7(UC-07 Ra lệnh phòng)
-        UC8(UC-08 Duyệt hành động rủi ro)
-        UC9(UC-09 Chạy kịch bản)
-        UC10(UC-10 Xem nhật ký)
+    subgraph M[🧠 Bộ nhớ]
+        UC5(UC-05 Hỏi lại quyết định)
+        UC6(UC-06 Đồng bộ kai-os)
+        UC7(UC-07 Chạy eval)
     end
-    subgraph G[Mục tiêu & nhắc việc]
-        UC11(UC-11 Quản lý mục tiêu, task)
-        UC12(UC-12 Nhận nhắc việc)
+    subgraph D[🚀 Giao việc]
+        UC8(UC-08 Lập kế hoạch job từ mục tiêu)
+        UC9(UC-09 Duyệt job)
+        UC10(UC-10 Chạy job)
+        UC11(UC-11 Huỷ job)
     end
     subgraph A[Quản trị]
-        UC13(UC-13 Duyệt đăng ký, phân quyền)
-        UC14(UC-14 Liên kết Telegram)
-        UC15(UC-15 Bật tool MCP)
+        UC12(UC-12 Đăng ký runner, allowlist)
+        UC13(UC-13 Duyệt đăng ký, demo)
     end
 
-    Owner --- UC1 & UC2 & UC3 & UC4 & UC5 & UC6 & UC7 & UC8 & UC9 & UC10 & UC11 & UC13 & UC14 & UC15
-    Member --- UC1 & UC2 & UC3 & UC4 & UC6 & UC7 & UC11 & UC14
-    Demo --- UC2 & UC6 & UC7
-    Ext --- UC2 & UC7 & UC11
-    Clock --- UC4 & UC12
+    Owner --- UC2 & UC3 & UC5 & UC7 & UC8 & UC9 & UC11 & UC12 & UC13
+    Demo --- UC2 & UC3 & UC5 & UC8
+    Runner --- UC1 & UC10
+    Clock --- UC4 & UC6
 ```
 
 ### 4.2 Danh sách use case
 | Mã | Tên | Tác nhân | Giai đoạn |
 |---|---|---|---|
-| UC-01 | Nạp ghi chú | Owner, Member | 1 |
-| UC-02 | Hỏi đáp có nguồn | Owner, Member, Demo, Agent ngoài | 1 |
-| UC-03 | Duyệt thẻ ôn | Owner, Member | 1 |
-| UC-04 | Ôn bài theo lịch | Clock → Owner, Member | 1 |
-| UC-05 | Chạy eval RAG | Owner | 1 |
-| UC-06 | Xem trạng thái phòng | Owner, Member, Demo | 2 |
-| UC-07 | Ra lệnh phòng | Owner, Member, Demo (phòng giả), Agent ngoài | 2 |
-| UC-08 | Duyệt hành động rủi ro | Owner (Member nếu được cấp) | 2 |
-| UC-09 | Chạy kịch bản | Owner, Member | 2 |
-| UC-10 | Xem nhật ký hành động | Owner | 2 |
-| UC-11 | Quản lý mục tiêu, task | Owner, Member, Agent ngoài | Đã có |
-| UC-12 | Nhận nhắc việc | Clock → Owner | Đã có |
-| UC-13 | Duyệt đăng ký, phân quyền | Owner | Đã có |
-| UC-14 | Liên kết Telegram | Owner, Member | 2 |
-| UC-15 | Bật/tắt tool MCP | Owner | 2 |
+| UC-01 | Đồng bộ transcript | Runner | M1 |
+| UC-02 | Xem tổng quan session | Owner, Demo (session mẫu) | M1 |
+| UC-03 | Xem timeline session | Owner, Demo | M1 |
+| UC-04 | Tóm tắt session | Clock (khi có sự kiện mới) | M2 |
+| UC-05 | Hỏi lại quyết định | Owner, Demo | M3 |
+| UC-06 | Đồng bộ `kai-os` | Clock | M3 |
+| UC-07 | Chạy eval | Owner | M2–M4 |
+| UC-08 | Lập kế hoạch job từ mục tiêu | Owner, Demo (giả lập) | M4 |
+| UC-09 | Duyệt job | Owner | M4 |
+| UC-10 | Chạy job | Runner | M4 |
+| UC-11 | Huỷ job | Owner | M4 |
+| UC-12 | Đăng ký runner, allowlist thư mục | Owner | M4 |
+| UC-13 | Duyệt đăng ký, quản lý demo | Owner | Đã có |
 
 ### 4.3 Đặc tả use case chính
 
-**UC-02 Hỏi đáp có nguồn**
+**UC-01 Đồng bộ transcript**
 | | |
 |---|---|
-| Tác nhân | Owner / Member / Demo |
-| Tiền điều kiện | Đã đăng nhập (web) hoặc đã liên kết Telegram; Demo còn quota |
-| Luồng chính | 1. Người dùng gõ câu hỏi. 2. Hệ thống kiểm tra quyền và quota. 3. Tìm hybrid trong kho của người dùng (Demo: `demo_kb`). 4. Rerank, lấy top-k đoạn. 5. LLM trả lời chỉ dựa trên các đoạn đó. 6. Trả lời kèm danh sách nguồn. |
-| Luồng phụ | 3a. Không có đoạn nào đủ liên quan → trả lời "không tìm thấy trong ghi chú", không bịa. 2a. Hết quota → báo lỗi 429 / tin nhắn hết lượt. |
-| Hậu điều kiện | Cuộc hội thoại được lưu; quota tăng 1 nếu là Demo |
-| Luật | BR-02, BR-06 |
+| Tác nhân | Runner local |
+| Tiền điều kiện | Runner đã đăng ký, có token host |
+| Luồng chính | 1. Mỗi 10–30 s, runner liệt kê file `*.jsonl` có `mtime` mới. 2. Đọc từ offset đã lưu tới cuối dòng hoàn chỉnh cuối cùng. 3. Parse bản ghi (`type`, `sessionId`, `cwd`, `gitBranch`, `timestamp`, `message`); bỏ bản ghi kỹ thuật (`file-history-snapshot`, `session-owner`…). 4. Rút gọn thành sự kiện (lượt user, trả lời, tool_use + tên tool + file, lỗi). 5. Lọc secret (BR-02). 6. Gửi lô `POST /api/agent/events` kèm offset. 7. Server ghi idempotent theo `(session_uuid, record_uuid)`, trả offset đã nhận. 8. Runner lưu offset vào file trạng thái local. |
+| Luồng phụ | 6a. Mất mạng → giữ offset cũ, thử lại lần sau. 3a. Loại bản ghi lạ → bỏ qua, đếm cảnh báo. 2a. File bị cắt ngắn (offset > kích thước) → đọc lại từ đầu; server tự khử trùng. |
+| Hậu điều kiện | Session và sự kiện mới có trên server |
+| Luật | BR-02, BR-03, BR-07 |
 
-**UC-04 Ôn bài theo lịch**
+**UC-08 + UC-09 Lập kế hoạch và duyệt job**
 | | |
 |---|---|
-| Tác nhân | Clock (kích hoạt), Owner / Member |
-| Tiền điều kiện | Có thẻ `active` với `due_at ≤ now`; tài khoản đã liên kết Telegram |
-| Luồng chính | 1. Tick 60 s tìm thẻ đến hạn. 2. Ghi tin nhắn vào outbox. 3. Gửi câu hỏi qua Telegram kèm nút. 4. Người dùng trả lời, bấm Quên/Khó/Được/Dễ. 5. SM-2 tính lại `ease`, `interval_days`, `due_at`. 6. Lưu lượt ôn. |
-| Luồng phụ | 3a. Gửi lỗi → outbox thử lại ở tick sau. 4a. Không trả lời trong ngày → thẻ giữ nguyên hạn, không dồn quá N thẻ/ngày. |
-| Hậu điều kiện | Thẻ có hạn ôn mới; có một dòng `reviews` |
-| Luật | BR-07, BR-09 |
+| Tác nhân | Owner |
+| Tiền điều kiện | Có ít nhất một host online có dự án trong allowlist |
+| Luồng chính | 1. Owner nhập mục tiêu ("thêm endpoint export CSV cho goals, có test"). 2. Agent lấy ngữ cảnh: tóm tắt các session liên quan, RAG trên quyết định cũ. 3. DeepSeek đề xuất 1–5 job: tiêu đề, prompt, dự án, phụ thuộc, tiêu chí xong. 4. Agent dừng (`interrupt`), lưu job `proposed`. 5. Owner sửa prompt nếu cần, bấm Duyệt từng job. 6. Job `approved` → `queued` khi phụ thuộc đã xong. |
+| Luồng phụ | 5a. Từ chối → `rejected`, agent có thể đề xuất lại theo góp ý. 3a. Không đủ ngữ cảnh → agent hỏi lại owner thay vì đoán. |
+| Hậu điều kiện | Các job đã duyệt nằm trong hàng đợi |
+| Luật | BR-03, BR-04, BR-08 |
 
-**UC-07 + UC-08 Ra lệnh phòng và duyệt hành động rủi ro**
+**UC-10 Chạy job**
 | | |
 |---|---|
-| Tác nhân | Owner / Member / Demo |
-| Tiền điều kiện | Thiết bị đã khai báo; tool tương ứng đã được bật (BR-04) |
-| Luồng chính | 1. Người dùng gõ "tôi đi ngủ". 2. Agent lập kế hoạch: tắt đèn, đóng rèm, khoá cửa. 3. Với thiết bị `low`: gọi tool MCP, ghi nhật ký. 4. Với thiết bị `high`: tạo hành động `proposed`, agent dừng (`interrupt`). 5. Người dùng bấm Duyệt. 6. Agent chạy tiếp, gọi tool, ghi `executed`. 7. Trả lời tóm tắt. |
-| Luồng phụ | 5a. Từ chối → `rejected`, agent báo lại. 5b. Không ai duyệt trong 10 phút → `expired`. 3a. MCP server lỗi → `failed`, báo người dùng. |
-| Hậu điều kiện | Trạng thái thiết bị cập nhật; mọi bước có trong nhật ký |
-| Luật | BR-03, BR-04, BR-05, BR-08 |
+| Tác nhân | Runner local |
+| Tiền điều kiện | Job `queued`, dự án nằm trong allowlist của host |
+| Luồng chính | 1. Runner long-poll `GET /api/runner/jobs/next`. 2. Server giao job, chuyển `running`. 3. Runner chạy `claude -p "<prompt>" --output-format stream-json --max-turns N --allowedTools ...` trong thư mục dự án. 4. Mỗi sự kiện stream được lọc secret và gửi về. 5. Heartbeat mỗi 15 s. 6. Kết thúc: gửi kết quả (`result`, chi phí, `session_id` của Claude Code) → `done` hoặc `failed`. 7. Session mới của job xuất hiện trong tổng quan như mọi session khác. |
+| Luồng phụ | 3a. Hết thời gian → kill process, `failed (timeout)`. 5a. Mất heartbeat > 60 s → server đánh `failed (lost)`. 1a. Owner huỷ → runner nhận lệnh huỷ ở heartbeat kế, kill process, `cancelled`. |
+| Hậu điều kiện | Job có kết quả và nhật ký đầy đủ |
+| Luật | BR-05, BR-06, BR-07, BR-08 |
 
 ---
 
 ## 5. Quy trình nghiệp vụ
 
-### 5.1 Nạp kiến thức → thẻ ôn
+### 5.1 Đồng bộ transcript → tổng quan
 ```mermaid
 flowchart TD
-    A[Người dùng gửi ghi chú / PDF / URL] --> B{Hash đã tồn tại?}
-    B -- có --> Z[Bỏ qua, báo trùng]
-    B -- không --> C[Tách đoạn chunk]
-    C --> D[Lưu chunk vào SQLite + FTS5]
-    C --> E[Embed local, lưu vào Chroma]
-    D & E --> F[LLM đề xuất thẻ ôn từ các chunk]
-    F --> G[Thẻ trạng thái draft]
-    G --> H{Người dùng duyệt?}
-    H -- duyệt / sửa --> I[active, due_at = ngày mai]
-    H -- bỏ --> J[suspended]
+    A[File JSONL của Claude Code] --> B[Runner đọc từ offset]
+    B --> C[Parse, bỏ bản ghi kỹ thuật]
+    C --> D[Rút gọn thành sự kiện]
+    D --> E[Lọc secret trên máy]
+    E --> F[POST lô sự kiện lên server]
+    F --> G[(session_events, khử trùng)]
+    G --> H[Luật trạng thái: active / waiting / idle / error]
+    G --> I{Đủ N sự kiện mới?}
+    I -- có --> J[DeepSeek tóm tắt]
+    J --> K[agent_sessions.summary]
+    K --> L[Embed tóm tắt vào kho kiến thức]
+    H & K --> M[Web: tổng quan + Thurday báo cáo]
 ```
 
-### 5.2 Ôn tập ngắt quãng
-```mermaid
-sequenceDiagram
-    participant C as Clock (tick 60s)
-    participant B as Command bus
-    participant DB as SQLite
-    participant O as Outbox
-    participant T as Telegram
-    actor U as Người dùng
-    C->>B: DueCards(now)
-    B->>DB: SELECT cards WHERE due_at <= now
-    B->>O: ghi tin nhắn câu hỏi
-    C->>O: gửi các tin pending
-    O->>T: sendMessage + nút
-    T->>U: "Q: BM25 khác vector search ở đâu?"
-    U->>T: trả lời + bấm "Khó"
-    T->>B: GradeCard(card_id, grade=3)
-    B->>B: sm2(ease, interval, reps, grade) (hàm thuần)
-    B->>DB: UPDATE cards, INSERT reviews
-```
+### 5.2 Luật trạng thái session (hàm thuần)
+| Trạng thái | Điều kiện |
+|---|---|
+| `active` | Sự kiện cuối < 5 phút trước và không rơi vào `waiting` |
+| `waiting` | Sự kiện cuối là trả lời của assistant kết thúc bằng câu hỏi cho người dùng, hoặc đang chờ cấp quyền tool |
+| `error` | Sự kiện cuối là lỗi API / tool lỗi liên tiếp ≥ 3 lần |
+| `idle` | Không có sự kiện 5 phút – 24 giờ |
+| `done` | Không có sự kiện > 24 giờ, hoặc job gắn với session đã `done` |
 
-### 5.3 Lệnh phòng có xác nhận
+### 5.3 Giao việc có duyệt
 ```mermaid
 sequenceDiagram
-    actor U as Người dùng
-    participant W as Web / Telegram adapter
-    participant G as Agent (LangGraph)
-    participant P as Policy (allowlist, risk)
-    participant M as MCP client
-    participant R as Room MCP server
-    participant DB as SQLite (actions, checkpoint)
-    U->>W: "tôi đi ngủ"
+    actor U as Owner
+    participant W as Web
+    participant G as Agent điều phối (LangGraph)
+    participant K as Bộ nhớ (RAG)
+    participant L as DeepSeek
+    participant DB as SQLite (jobs, checkpoint)
+    participant R as Runner local
+    participant C as claude -p
+    U->>W: "Thêm export CSV cho goals"
     W->>G: invoke(thread_id)
-    G->>P: kiểm tra light.off
-    P-->>G: low → cho phép
-    G->>M: call light.off
-    M->>R: tools/call
-    R-->>M: ok
-    G->>DB: action executed
-    G->>P: kiểm tra lock.lock
-    P-->>G: high → cần duyệt
-    G->>DB: action proposed + checkpoint
-    G-->>W: interrupt(“Khoá cửa chính?”)
-    W->>U: nút Duyệt / Từ chối
-    U->>W: Duyệt
+    G->>K: tóm tắt + quyết định liên quan
+    G->>L: chia mục tiêu thành job
+    L-->>G: 2 job (code + test)
+    G->>DB: job proposed + checkpoint
+    G-->>W: interrupt("Duyệt 2 job?")
+    U->>W: sửa prompt, Duyệt
     W->>G: resume(thread_id, approved)
-    G->>M: call lock.lock
-    M->>R: tools/call
-    G->>DB: action executed
-    G-->>W: "Đã tắt đèn, đóng rèm, khoá cửa."
+    G->>DB: job queued
+    R->>W: long-poll jobs/next (token host)
+    W-->>R: job #12
+    R->>C: chạy trong thư mục dự án
+    C-->>R: stream-json
+    R->>W: sự kiện đã lọc + heartbeat
+    R->>W: kết quả, chi phí, session_id
+    W->>DB: job done
+    W-->>U: Thurday: "Job #12 xong, 3 file, test pass"
 ```
 
 ---
@@ -304,237 +292,254 @@ sequenceDiagram
 ### 6.1 Ngữ cảnh hệ thống (C4 mức 1)
 ```mermaid
 flowchart TB
-    owner([Chủ nhà, thành viên])
+    owner([Chủ dự án])
     recruiter([Khách demo])
-    ext([Claude Desktop / Duet])
-    sys[[Trợ lý AI cá nhân<br/>self-hosted]]
-    tg[Telegram Bot API]
+    sys[[Agent Control Room<br/>ai.kaitr.dev · self-hosted]]
+    runner[Runner local<br/>trên PC chủ dự án]
+    cc[Claude Code<br/>JSONL + claude -p]
     ds[DeepSeek API]
-    room[MCP server thiết bị<br/>phòng giả / Home Assistant]
+    tg[Telegram Bot API]
+    gh[GitHub: kai-os]
     cf[Cloudflare Tunnel]
 
-    owner -- Telegram --> tg --> sys
     owner -- HTTPS --> cf --> sys
     recruiter -- HTTPS --> cf
-    ext -- MCP over HTTPS --> cf
+    runner -- HTTPS, kết nối ra --> cf
+    runner -- đọc file, chạy lệnh --> cc
     sys -- LLM --> ds
-    sys -- MCP --> room
-    sys -- gửi tin --> tg
+    sys -- thông báo --> tg
+    sys -- git pull --> gh
 ```
 
 ### 6.2 Container (C4 mức 2)
 ```mermaid
 flowchart TB
+    subgraph pc[PC chủ dự án · Windows]
+        runnerP[runner · python311 main.py runner<br/>tail JSONL · redact · job executor]
+        state[(runner_state.json<br/>offset từng file)]
+        claude[claude CLI]
+        jsonl[(~/.claude/projects/**/*.jsonl)]
+        runnerP --> state
+        runnerP --> jsonl
+        runnerP --> claude
+    end
     subgraph host[Server tại nhà · Docker Compose]
         subgraph app[container: assistant · 1 process, 1 event loop]
-            web[FastAPI web + REST]
+            web[FastAPI: web + REST + runner API]
             bot[Telegram polling]
-            mcpS[MCP server ra ngoài]
-            clock[Clock: tick 60s, job hằng ngày]
+            clock[Clock: tick 60s, tóm tắt, đồng bộ kai-os]
             core[Command bus + features]
         end
-        roomS[container: room-mcp<br/>phòng giả]
-        sqlite[(SQLite app.db<br/>+ FTS5)]
+        sqlite[(SQLite app.db + FTS5)]
         agentdb[(SQLite agent.db<br/>LangGraph checkpoints)]
         chroma[(Chroma embedded)]
-        hf[(HF cache: bge-small)]
+        kaios[(clone kai-os)]
         cfd[cloudflared]
-        backup[restic → ổ khác + cloud]
     end
-    web & bot & mcpS & clock --> core
-    core --> sqlite & agentdb & chroma & hf
-    core -- MCP --> roomS
-    cfd --> web & mcpS
-    sqlite & chroma --> backup
+    runnerP -- HTTPS --> cfd --> web
+    web & bot & clock --> core
+    core --> sqlite & agentdb & chroma & kaios
 ```
 
 ### 6.3 Thành phần bên trong (kiến trúc lục giác)
-Phụ thuộc chỉ hướng vào trong: feature không import Telegram, FastAPI, `get_engine()` hay client LLM.
+Phụ thuộc chỉ hướng vào trong: feature không import FastAPI, Telegram, `get_engine()` hay client LLM.
 
 ```mermaid
 flowchart TB
     subgraph adapters_in[Driving adapters]
-        A1[Telegram] 
-        A2[Web routers]
-        A3[CLI]
-        A4[MCP server]
+        A1[Web routers]
+        A2[Runner API]
+        A3[Telegram]
+        A4[CLI]
         A5[Clock]
     end
     BUS[Command bus<br/>quyền · khoá theo user · log · Unit of Work · to_thread]
     subgraph features[Features]
-        F1[knowledge<br/>ingest · ask · eval]
-        F2[recall<br/>cards · sm2 · review]
-        F3[room<br/>agent graph · policy · actions]
-        F4[goals<br/>pace · reminders]
-        F5[auth<br/>login · demo · telegram_link]
+        F1[sessions<br/>ingest events · status rules · summarize]
+        F2[dispatch<br/>LangGraph graph · jobs · hosts]
+        F3[knowledge<br/>ingest · hybrid search · ask · eval]
+        F4[recall · goals · planner<br/>đã có, giữ nguyên]
+        F5[auth<br/>login · demo · runner tokens]
     end
     subgraph ports[Ports]
         P1[db / UoW]
         P2[llm]
         P3[vector + keyword search]
-        P4[tools / MCP client]
-        P5[notifier / outbox]
-        P6[clock]
+        P4[notifier / outbox]
+        P5[clock]
+        P6[git source]
     end
     subgraph adapters_out[Driven adapters]
         D1[SQLite / SQLModel]
-        D2[DeepSeek · Ollama]
-        D3[Chroma · Qdrant · FTS5]
-        D4[MCP client SDK]
-        D5[Telegram sender]
+        D2[DeepSeek]
+        D3[Chroma · FTS5]
+        D4[Telegram sender]
+        D5[git CLI]
     end
     adapters_in --> BUS --> features --> ports --> adapters_out
 ```
 
+Runner là một **client riêng**, không nằm trong lục giác của server: nó chỉ nói chuyện với server qua Runner API (HTTPS + token host). Logic thuần của nó (parse JSONL, redact, luật offset) nằm trong `runner/` và có test riêng.
+
 ### 6.4 Cấu trúc thư mục mục tiêu
 ```
 app/
-  bootstrap.py        # composition root
-  bus.py              # command bus (đã có, S1)
+  bootstrap.py          # composition root
+  bus.py                # command bus (đã có)
   features/
-    goals/            # đã có (S2)
-    knowledge/        # ingest.py · search.py (hybrid) · ask.py · eval.py · api.py
-    recall/           # sm2.py (thuần) · cards.py · review.py · api.py
-    room/             # graph.py (LangGraph) · policy.py · actions.py · api.py
-    auth/             # api.py · tokens.py · totp.py · demo.py · telegram_link.py
-  ports/              # db.py · llm.py · search.py · tools.py · notifier.py · clock.py
-  adapters/
-    telegram/  web/  cli.py  mcp_server/
-    sqlite.py  deepseek.py  chroma.py  fts5.py  mcp_client.py
-room_mcp/             # MCP server phòng giả (process riêng)
-evals/                # rag_cases.yaml · agent_cases.yaml · run.py
-data/migrations/      # nguồn schema duy nhất
+    sessions/           # 🆕 events.py · status.py (thuần) · summarize.py · api.py
+    dispatch/           # 🆕 graph.py (LangGraph) · jobs.py · hosts.py · api.py · runner_api.py
+    knowledge/          # đã có: ingest · search (hybrid) · ask · eval; 🆕 nguồn kai-os
+    recall/ goals/ planner/   # đã có
+  ports/                # db · llm · search · notifier · clock · git
+runner/                 # 🆕 chạy trên PC
+  tail.py               # đọc JSONL tăng dần theo offset
+  parse.py              # bản ghi → sự kiện (thuần)
+  redact.py             # lọc secret (thuần, có test)
+  executor.py           # chạy claude -p, stream, heartbeat, huỷ
+  client.py             # gọi Runner API
+frontend/               # Angular 22 (đã có) — 🆕 trang Sessions, Session detail, Dispatch
+evals/                  # summary_cases · session_rag_cases · dispatch_cases (+ injection)
+data/migrations/        # nguồn schema duy nhất
 ```
 
 ### 6.5 Triển khai
 | Thành phần | Nơi chạy | Ghi chú |
 |---|---|---|
-| `assistant` | Docker trên server nhà (laptop ThinkBook) | Một process: web + bot + clock + MCP server |
-| `room-mcp` | Docker, cùng mạng nội bộ | Chỉ `assistant` gọi được |
-| `cloudflared` | Docker, image ghim phiên bản | Tên miền `ai.kaitr.dev` |
-| CI/CD | GitHub Actions, runner self-hosted | Build image → pytest trong image → deploy (đã có, S0) |
-| Backup | restic, chạy theo lịch | Ổ thứ hai + bucket cloud; ping Healthchecks |
+| `assistant` | Docker trên server nhà (ThinkBook) | Một process: web + runner API + bot + clock |
+| `cloudflared` | Docker, image ghim phiên bản | `ai.kaitr.dev` |
+| Runner | PC chủ dự án (Windows), `python311 main.py runner` | Kết nối ra; có thể chạy thêm runner trên máy khác với token riêng |
+| `kai-os` | Clone trong volume của `assistant` | Clock `git pull` mỗi 15 phút (deploy key chỉ đọc) |
+| CI/CD | GitHub Actions, runner self-hosted | Build → pytest trong image → deploy (đã có) |
+| Backup | restic theo lịch | 🆕, ổ thứ hai + cloud |
 
 ---
 
 ## 7. Thiết kế cơ sở dữ liệu
 
 ### 7.1 Quy ước
-- SQLite ở chế độ WAL. **Schema chỉ đến từ `data/migrations/NNN_*.sql`**; `models.py` phải khớp (có test `test_schema_sync.py`).
+- SQLite chế độ WAL. **Schema chỉ đến từ `data/migrations/NNN_*.sql`**; `models.py` phải khớp (`test_schema_sync.py`).
 - Mọi bảng có `created_at`, `updated_at`, `deleted` (xoá mềm). Mọi bảng dữ liệu người dùng có `user_id`.
-- Không sửa migration đã chạy; thay đổi = migration mới.
-- Checkpoint của LangGraph nằm ở file riêng `agent.db`, do `SqliteSaver` quản lý, không qua migration.
-- Vector nằm trong Chroma; bản text của chunk nằm trong SQLite (FTS5) để tìm theo từ khoá và để trích nguồn.
+- Không sửa migration đã chạy; thay đổi = migration mới (tiếp theo là `014_*`).
+- Checkpoint LangGraph ở file riêng `agent.db` (`SqliteSaver`), không qua migration.
+- Offset đọc file nằm ở runner (`runner_state.json`), không ở server; server khử trùng bằng `record_uuid`.
 
 ### 7.2 Sơ đồ quan hệ
-Bảng đánh dấu ✅ đã có; 🆕 là bảng mới đề xuất; 🗄️ là bảng cũ sẽ lưu trữ.
+✅ đã có; 🆕 bảng mới.
 
 ```mermaid
 erDiagram
-    users ||--o{ telegram_links : "liên kết"
+    users ||--o{ agent_hosts : "sở hữu"
+    users ||--o{ projects : ""
+    agent_hosts ||--o{ projects : "allowlist"
+    projects ||--o{ agent_sessions : ""
+    agent_hosts ||--o{ agent_sessions : "ghi nhận từ"
+    agent_sessions ||--o{ session_events : ""
+    users ||--o{ dispatch_plans : ""
+    dispatch_plans ||--o{ jobs : "gồm"
+    jobs ||--o{ job_deps : "phụ thuộc"
+    projects ||--o{ jobs : "chạy trong"
+    agent_hosts ||--o{ jobs : "thực thi"
+    jobs |o--o| agent_sessions : "tạo ra"
     users ||--o{ notes : "sở hữu"
-    notes ||--o{ note_chunks : "tách thành"
-    notes ||--o{ cards : "sinh ra"
-    note_chunks ||--o{ cards : "nguồn"
-    cards ||--o{ reviews : "lượt ôn"
-    users ||--o{ reviews : ""
-    users ||--o{ goals : ""
-    goals ||--o{ goal_tasks : ""
-    goal_tasks ||--o{ progress_logs : ""
-    rooms ||--o{ devices : "chứa"
-    devices ||--|| device_states : "trạng thái"
-    devices ||--o{ actions : ""
-    users ||--o{ actions : "yêu cầu / duyệt"
-    users ||--o{ outbox : "người nhận"
-    users ||--o{ llm_usage : "quota"
+    notes ||--o{ note_chunks : ""
+    users ||--o{ outbox : ""
 
-    users {
-        int id PK
-        string username UK
-        string password_hash
-        string role "admin|member|demo"
-        string status "approved|pending|rejected"
-    }
-    telegram_links {
+    agent_hosts {
         int id PK
         int user_id FK
-        int telegram_user_id UK
-        datetime linked_at
+        string name "vd. kai-pc"
+        string token_hash UK
+        string os
+        datetime last_seen_at
+        int max_parallel "mặc định 2"
+        int enabled
+    }
+    projects {
+        int id PK
+        int user_id FK
+        int host_id FK
+        string name
+        string path "thư mục trên host"
+        string claude_dir "tên thư mục trong ~/.claude/projects"
+        string allowed_tools "JSON, cho --allowedTools"
+        int dispatch_enabled "0 = chỉ quan sát"
+    }
+    agent_sessions {
+        int id PK
+        int user_id FK
+        int project_id FK
+        int host_id FK
+        string session_uuid UK
+        string git_branch
+        string model
+        string status "active|waiting|idle|error|done"
+        datetime started_at
+        datetime last_event_at
+        int event_count
+        text summary
+        text next_step
+        datetime summary_at
+        int summary_event_count
+        int is_demo
+    }
+    session_events {
+        int id PK
+        int session_id FK
+        int user_id FK
+        string record_uuid UK
+        datetime ts
+        string kind "user|assistant|tool_use|tool_result|error|commit"
+        string tool
+        string files "JSON"
+        text text "đã lọc secret, cắt ngắn"
+        int is_sidechain
+    }
+    dispatch_plans {
+        int id PK
+        int user_id FK
+        text goal
+        string thread_id "LangGraph"
+        string status "planning|awaiting_approval|running|done|cancelled"
+    }
+    jobs {
+        int id PK
+        int user_id FK
+        int plan_id FK
+        int project_id FK
+        int host_id FK
+        string title
+        text prompt
+        text done_criteria
+        string status "proposed|approved|rejected|queued|running|done|failed|cancelled"
+        int approved_by FK
+        datetime approved_at
+        int max_turns
+        int timeout_s
+        string claude_session_uuid
+        text result_summary
+        float cost_usd
+        datetime started_at
+        datetime finished_at
+        datetime heartbeat_at
+    }
+    job_deps {
+        int job_id FK
+        int depends_on FK
     }
     notes {
         int id PK
         int user_id FK
         string kb "personal|demo"
-        string source_type "md|pdf|url|chat"
-        string title
+        string source_type "md|pdf|url|chat|session|kai-os"
         string uri
         string content_hash
-        string tags "JSON"
-        datetime ingested_at
     }
     note_chunks {
         int id PK
         int note_id FK
         int user_id FK
-        int ord
-        int page
         text text
-        string vector_id "id trong Chroma"
-    }
-    cards {
-        int id PK
-        int user_id FK
-        int note_id FK
-        int chunk_id FK
-        text question
-        text answer
-        string status "draft|active|suspended"
-        float ease "mặc định 2.5"
-        int interval_days
-        int repetitions
-        datetime due_at
-    }
-    reviews {
-        int id PK
-        int user_id FK
-        int card_id FK
-        int grade "0-5"
-        text answer_text
-        int elapsed_ms
-        datetime reviewed_at
-    }
-    rooms {
-        int id PK
-        string name
-        int is_demo
-    }
-    devices {
-        int id PK
-        int room_id FK
-        string kind "light|ac|curtain|lock|sensor"
-        string name
-        string risk "low|high"
-        string mcp_server
-        string external_id
-        int enabled
-    }
-    device_states {
-        int device_id PK
-        string state "JSON"
-        datetime observed_at
-    }
-    actions {
-        int id PK
-        int user_id FK
-        int device_id FK
-        string tool
-        string args "JSON"
-        string status "proposed|approved|rejected|expired|executed|failed"
-        string channel "web|telegram|mcp|clock"
-        string thread_id
-        int approved_by FK
-        string result "JSON"
-        datetime executed_at
     }
     outbox {
         int id PK
@@ -545,61 +550,31 @@ erDiagram
         int attempts
         datetime next_attempt_at
     }
-    goals {
-        int id PK
-        int user_id FK
-        string title
-        date deadline
-        int total_units
-    }
-    goal_tasks {
-        int id PK
-        int user_id FK
-        int goal_id FK
-        string status "pending|running|done"
-        datetime reminded_at
-    }
-    progress_logs {
-        int id PK
-        int user_id FK
-        int task_id FK
-        int minutes
-        int units_done
-    }
-    llm_usage {
-        int id PK
-        int user_id FK
-        date day
-        int count
-    }
 ```
 
-### 7.3 Từ điển dữ liệu (bảng mới)
+### 7.3 Từ điển dữ liệu
 | Bảng | Mục đích | Ràng buộc / chỉ mục chính |
 |---|---|---|
-| 🆕 `telegram_links` | Nối Telegram id với người dùng; thay cho `ALLOWED_USER_ID` | `UNIQUE(telegram_user_id)`; một user nhiều link được |
-| 🆕 `notes` | Tài liệu đã nạp; thay `knowledge_docs` (bảng cũ **chưa có `user_id`**) | `UNIQUE(user_id, content_hash)`; index `(user_id, kb)` |
-| 🆕 `note_chunks` + `note_chunks_fts` (FTS5) | Đoạn văn để tìm từ khoá BM25 và trích nguồn | FTS5 trên `text`; `vector_id` khớp với Chroma |
-| 🆕 `cards` | Thẻ ôn và trạng thái SM-2 | Index `(user_id, status, due_at)` cho tick |
-| 🆕 `reviews` | Lịch sử ôn, để đo tỉ lệ nhớ | Index `(user_id, reviewed_at)` |
-| 🆕 `rooms`, `devices` | Mô tả nhà; `risk` quyết định có cần duyệt | `devices.enabled` = tool đã được bật (BR-04) |
-| 🆕 `device_states` | Trạng thái hiện tại, đọc nhanh cho panel | Một dòng mỗi thiết bị |
-| 🆕 `actions` | Nhật ký và hàng chờ duyệt (BR-03, BR-08) | Index `(status, created_at)`; `thread_id` để `resume` LangGraph |
-| 🆕 `outbox` | Tin nhắn chờ gửi, có thử lại (BR-09) | Index `(status, next_attempt_at)` |
-| 🆕 `eval_runs` | Kết quả mỗi lần chạy eval (bộ, cấu hình, chỉ số) | Không có `user_id` (dữ liệu hệ thống) |
-| ✅ `users`, `revoked_tokens`, `refresh_tokens`, `totp_secrets`, `llm_usage` | Xác thực, demo quota | Giữ nguyên |
-| ✅ `goals`, `goal_tasks`, `progress_logs` | Mục tiêu, task, tiến độ | Giữ nguyên |
-| ✅ `conversations` | Lịch sử chat | Giữ; khoá theo `u{id}:{session}` |
-| 🗄️ `plans`, `tasks`, `knowledge_docs` | Planner cũ, index cũ | Ngừng ghi, giữ để đọc (🔴 Q5 #5) |
-
-**Về `rooms` không có `user_id`:** một bản cài là một hộ (BR-01), phòng dùng chung cho cả hộ, quyền được kiểm tra theo vai trò. Đây là ngoại lệ có chủ ý so với quy ước "mọi bảng có `user_id`". Phòng của demo tách bằng `is_demo`.
+| 🆕 `agent_hosts` | Máy chạy runner; token chỉ lưu hash (BR-07) | `UNIQUE(token_hash)`; `last_seen_at` để hiện online/offline |
+| 🆕 `projects` | Dự án trên host; `path` là allowlist của job (BR-05) | `UNIQUE(host_id, path)`; `dispatch_enabled=0` mặc định |
+| 🆕 `agent_sessions` | Một session Claude Code | `UNIQUE(session_uuid)`; index `(user_id, last_event_at)`, `(user_id, status)` |
+| 🆕 `session_events` | Sự kiện đã rút gọn và lọc | `UNIQUE(record_uuid)` để ghi idempotent; index `(session_id, ts)`; `text` cắt ≤ 2 KB |
+| 🆕 `dispatch_plans` | Một lần "chia mục tiêu" của agent | `thread_id` để `resume` LangGraph |
+| 🆕 `jobs` | Hàng đợi + nhật ký job (BR-04, BR-06, BR-08) | Index `(status, created_at)`, `(host_id, status)` |
+| 🆕 `job_deps` | Thứ tự giữa các job | PK `(job_id, depends_on)` |
+| ✅ `notes`, `note_chunks` (+FTS5) | Kho kiến thức; thêm `source_type` `session` và `kai-os` | Giữ; tóm tắt session và file `kai-os` thành note |
+| 🆕 `outbox` | Tin nhắn chờ gửi (BR-10) | Index `(status, next_attempt_at)` |
+| 🆕 `eval_runs` | Kết quả eval | Không có `user_id` (dữ liệu hệ thống) |
+| ✅ `users`, tokens, TOTP, `llm_usage` | Auth, demo quota | Giữ |
+| ✅ `goals`, `goal_tasks`, `progress_logs`, `plan_items`, `cards`, `reviews` | Tính năng đã có | Giữ, không phát triển thêm |
 
 ### 7.4 Kho vector
 | Collection | Nội dung | Ai đọc |
 |---|---|---|
-| `personal_kb_u{user_id}` | Chunk ghi chú của từng người | Chính người đó |
-| `demo_kb` | Ghi chú mẫu | Tài khoản demo |
-Mô hình embedding: `BAAI/bge-small-en-v1.5` (local). Cần đánh giá lại nếu ghi chú phần lớn là tiếng Việt (xem rủi ro R5).
+| `personal_kb_u{user_id}` | Ghi chú, tóm tắt session, file `kai-os` | Chính người đó |
+| `demo_kb` | Ghi chú mẫu + tóm tắt session mẫu | Tài khoản demo |
+
+Embedding: `BAAI/bge-small-en-v1.5` (local). Transcript trộn Việt–Anh → cần eval sớm (rủi ro R5).
 
 ---
 
@@ -607,29 +582,27 @@ Mô hình embedding: `BAAI/bge-small-en-v1.5` (local). Cần đánh giá lại n
 
 | Lớp | Công nghệ | Trạng thái | Lý do chọn |
 |---|---|---|---|
-| Ngôn ngữ | Python 3.11 | ✅ | Hệ sinh thái AI |
-| Web/API | FastAPI 0.138, Uvicorn | ✅ | Async, pydantic tích hợp, OpenAPI |
-| Validation, DTO | pydantic 2.13 | ✅ | Dùng chung làm schema cho tool calling |
-| ORM, DB | SQLModel 0.0.39 + SQLite (WAL) | ✅ | Một file, đủ cho một hộ, dễ backup |
-| Tìm từ khoá | SQLite **FTS5** (BM25) | 🆕 | Có sẵn trong SQLite, không thêm service |
-| RAG | LlamaIndex 0.14 | ✅ | Đã dùng; ingest, retriever |
-| Vector store | Chroma 1.5 embedded (Qdrant làm phương án) | ✅ | Một process, không thêm container (🔴 Q5 #3) |
-| Embedding | sentence-transformers 5.6, `bge-small-en-v1.5` | ✅ | Chạy local, miễn phí |
-| Reranker | Cross-encoder nhỏ, ví dụ `bge-reranker-base` | 🆕 | Tăng độ chính xác top-k |
-| LLM | DeepSeek qua `OpenAILike`; Ollama làm phương án | ✅ | Rẻ; đổi được qua port `llm` |
-| Agent | **LangGraph** + `SqliteSaver` | 🆕 🔴 | `interrupt()` cho human-in-the-loop, checkpoint bền |
-| Tool protocol | **MCP** (Python SDK), client và server | 🆕 | Chuẩn mở; Claude/Duet gọi được |
-| Ôn tập | SM-2 (tự viết, hàm thuần) | 🆕 | Thuật toán đơn giản, test được |
-| Chat | python-telegram-bot 22.8 | ✅ | Polling, không cần IP công khai |
-| Xác thực | JWT (PyJWT), bcrypt, pyotp (TOTP) | ✅ | Đã có |
-| Frontend | HTML + JS thuần, Mermaid, theme riêng | ✅ | Không cần bước build |
-| Kiểm thử | pytest 8.3 | ✅ | Unit, API, gate test |
-| Eval | Script `evals/run.py` + bộ YAML; chỉ số hit@k, MRR, faithfulness (LLM-as-judge) | 🆕 | Có số đo đưa vào README |
-| Đóng gói | Docker, Docker Compose | ✅ | Cài một lệnh |
-| CI/CD | GitHub Actions (runner self-hosted) | ✅ | Đã có gate pytest (S0) |
-| Mạng | Cloudflare Tunnel (`cloudflared:2026.12.2`) | ✅ | Không mở port nhà |
-| Backup, giám sát | restic, Healthchecks | 🆕 | 3-2-1, ping khi backup xong |
-| Thiết bị thật (giai đoạn 3) | Home Assistant qua MCP | 🆕 | Không tự viết driver |
+| Ngôn ngữ | Python 3.11 | ✅ | Hệ sinh thái AI; runner dùng cùng ngôn ngữ |
+| Web/API | FastAPI, Uvicorn | ✅ | Async, pydantic, OpenAPI; long-poll cho runner |
+| ORM, DB | SQLModel + SQLite (WAL) | ✅ | Một file, đủ cho một người |
+| Tìm từ khoá | SQLite FTS5 (BM25) | ✅ | Có sẵn |
+| RAG | LlamaIndex | ✅ | Đã dùng |
+| Vector store | Chroma embedded | ✅ | Một process |
+| Embedding | sentence-transformers, `bge-small-en-v1.5` | ✅ | Local, miễn phí |
+| LLM | DeepSeek qua `OpenAILike` | ✅ | Rẻ; tóm tắt, chia việc, trả lời |
+| Agent điều phối | **LangGraph** + `SqliteSaver` | 🆕 | `interrupt()` cho bước duyệt, checkpoint bền; đúng JD |
+| Thực thi job | **Claude Code CLI** `claude -p --output-format stream-json` | 🆕 | Chế độ headless chính thức; stream sự kiện; giới hạn `--max-turns`, `--allowedTools` |
+| Runner | Python, `httpx` | 🆕 | Kết nối ra, long-poll; không mở port trên PC |
+| Ôn tập | SM-2 tự viết | ✅ | Đã có |
+| Chat | python-telegram-bot | ✅ | Thông báo, nút duyệt (M5) |
+| Xác thực | JWT, bcrypt, pyotp; token host (hash) | ✅ / 🆕 | |
+| Frontend | **Angular 22** (zoneless, signals), Three.js cho nhân vật Thurday | ✅ | Đã có; thêm trang Sessions / Dispatch |
+| Kiểm thử | pytest; test thuần cho parser, redact, status | ✅ | |
+| Eval | `evals/` + YAML; ROUGE/LLM-judge cho tóm tắt, hit@k + faithfulness cho RAG, tỉ lệ job hợp lệ + injection cho agent | 🆕 | Số đo cho README |
+| Đóng gói | Docker, Docker Compose | ✅ | |
+| CI/CD | GitHub Actions (runner self-hosted) | ✅ | |
+| Mạng | Cloudflare Tunnel | ✅ | Không mở port nhà |
+| Nguồn ghi chú | git (`kai-os`), deploy key chỉ đọc | 🆕 | |
 
 ---
 
@@ -637,15 +610,14 @@ Mô hình embedding: `BAAI/bge-small-en-v1.5` (local). Cần đánh giá lại n
 
 | Mối đe doạ | Biện pháp |
 |---|---|
-| Người lạ dùng bot | Command bus kiểm tra quyền ở một chỗ; Telegram chưa liên kết bị bỏ qua |
-| Người dùng xem dữ liệu người khác | Mọi truy vấn lọc theo `user_id`; trả 404 |
-| Prompt injection từ ghi chú, email, kết quả MCP | Coi là dữ liệu (BR-05); tool rủi ro luôn cần người duyệt; bộ eval có case injection |
-| Agent gọi tool ngoài ý muốn | Allowlist theo vai trò (BR-04); tool mới mặc định tắt |
-| Hành động vật lý nguy hiểm | `risk=high` → `interrupt()`; hết hạn sau 10 phút |
-| Lộ token trong log | Đã sửa ở B3; bus không log tham số lệnh |
-| Lạm dụng demo, tốn tiền LLM | Quota theo tài khoản và toàn hệ thống, giới hạn token trả lời, rate limit theo IP |
-| MCP server công khai bị gọi trái phép | Bắt buộc OAuth hoặc token; chỉ cổng 443 qua Cloudflare |
-| Mất dữ liệu | Backup 3-2-1, kiểm tra khôi phục định kỳ |
+| Secret trong transcript lọt lên server / DeepSeek | Lọc trên máy (BR-02): regex token/key/JWT/bot token, giá trị từ `.env` của các dự án trong allowlist, entropy cao; bộ test redaction với secret giả; không gửi `accountUuid`/`organizationUuid` |
+| Prompt injection từ transcript, `kai-os`, kết quả tool | Coi là dữ liệu (BR-03); agent chỉ **đề xuất** job, không tự chạy; owner duyệt từng job; eval có case injection |
+| Job phá máy hoặc repo | Allowlist thư mục, `--allowedTools` theo dự án, không `--dangerously-skip-permissions`, timeout + `--max-turns`, tối đa 2 job song song; job chạy trên nhánh `auto/*`, không push |
+| Runner giả mạo | Token riêng từng host, lưu hash, thu hồi được; chỉ HTTPS |
+| Server bị chiếm → điều khiển PC | Runner chỉ chạy job `approved` có chữ ký duyệt của owner (user id + thời điểm, kiểm tra lại ở runner), chỉ trong allowlist do **runner** giữ cục bộ, không tin danh sách từ server |
+| Người lạ xem session | Mọi truy vấn lọc `user_id`; demo chỉ thấy `is_demo=1` |
+| Lạm dụng demo, tốn tiền LLM | Quota theo tài khoản và toàn hệ thống; demo không có runner thật |
+| Mất dữ liệu | Backup 3-2-1; runner giữ offset nên server mất dữ liệu thì đồng bộ lại được |
 
 ---
 
@@ -654,50 +626,56 @@ Mô hình embedding: `BAAI/bge-small-en-v1.5` (local). Cần đánh giá lại n
 ### 10.1 Rủi ro
 | Mã | Rủi ro | Mức | Giảm thiểu |
 |---|---|---|---|
-| R1 | Thiếu thời gian (TOEIC, phỏng vấn) | Cao | Cắt giai đoạn 2 về agent + MCP, bỏ panel đẹp |
-| R2 | LangGraph mới, học chậm | Trung bình | Tuần 4 dành để học; agent tự viết làm phương án |
-| R3 | Chi phí LLM khi chạy eval | Thấp | Giới hạn số câu; cache kết quả judge |
-| R4 | Hai process cùng ghi Chroma (hiện tại) | Cao | S4 gộp một process trước khi mở rộng RAG |
-| R5 | `bge-small-en` kém với tiếng Việt | Trung bình | Eval sớm; cân nhắc model đa ngôn ngữ |
-| R6 | Tên "home-assistant" trùng dự án lớn | Trung bình | Đổi tên trước khi mở mã nguồn |
+| R1 | Định dạng JSONL của Claude Code là nội bộ, có thể đổi | Cao | Parser chịu lỗi (NFR-08); test với mẫu thật; ghim theo `version` trong bản ghi |
+| R2 | Lọc secret sót | Cao | Lọc nhiều lớp, mặc định chặt; test redaction trong CI; có nút xoá session khỏi server |
+| R3 | Thiếu thời gian (TOEIC, phỏng vấn) | Cao | M1–M2 trước; M4 có thể rút gọn thành "tạo prompt + chép tay" |
+| R4 | LangGraph mới, học chậm | Trung bình | M4 sau cùng; bản đầu là graph 3 nút (plan → interrupt → enqueue) |
+| R5 | `bge-small-en` kém với văn Việt–Anh trộn | Trung bình | Eval sớm ở M3; cân nhắc model đa ngôn ngữ |
+| R6 | Chi phí tóm tắt khi session dài | Thấp | Tóm tắt tăng dần (tóm tắt cũ + sự kiện mới); ngưỡng N sự kiện |
+| R7 | Tên repo "home-assistant" không còn đúng | Thấp | Đổi tên trước khi mở mã nguồn |
 
 ### 10.2 Quyết định
 | # | Câu hỏi | Đề xuất | Trạng thái |
 |---|---|---|---|
-| D1 | Chiến lược refactor | Strangler fig trong repo này | 🔴 chờ chốt (Q5 #1) |
-| D2 | Một hay hai process | Một container | 🔴 Q5 #2 |
-| D3 | Vector store | Chroma embedded | 🔴 Q5 #3 |
-| D4 | Engine cho agent | LangGraph | 🔴 Q5 #4 |
-| D5 | Dữ liệu `plans`/`tasks` cũ | Lưu trữ, ngừng ghi | 🔴 Q5 #5 |
-| D6 | Mô hình sử dụng | Mỗi hộ tự host, nhiều người dùng trong hộ; **không** multi-tenant SaaS | Đề xuất |
-| D7 | Tìm từ khoá | SQLite FTS5 thay vì thêm Elasticsearch | Đề xuất |
-| D8 | Thứ tự làm | Kiến thức trước, phòng sau | Đề xuất |
+| D1 | Hướng sản phẩm | Agent Control Room; gác phòng và quản gia | ✅ Chốt 2026-12-26 |
+| D2 | Đọc transcript ở đâu | Runner trên PC, lọc rồi mới gửi | ✅ Chốt 2026-12-26 |
+| D3 | Server điều khiển PC thế nào | Runner kết nối ra, long-poll; không mở port | ✅ Chốt 2026-12-26 |
+| D4 | Engine agent | LangGraph | Đề xuất (đã chốt từ 12/2026 cho agent) |
+| D5 | Runner gửi gì: toàn bộ transcript hay chỉ sự kiện rút gọn | Chỉ sự kiện rút gọn (≤ 2 KB/sự kiện) | 🔴 chờ quyết định |
+| D6 | Job chạy trên session mới hay `--resume` session cũ | Session mới ở MVP; `--resume` sau | 🔴 chờ quyết định |
+| D7 | Đồng bộ `kai-os` | Server `git pull` bằng deploy key chỉ đọc | 🔴 chờ quyết định |
+| D8 | Dữ liệu goals/planner cũ | Giữ chạy, không phát triển thêm | Đề xuất |
 
 ### 10.3 Lộ trình
 ```mermaid
 gantt
     title Lộ trình (ước lượng thô, buổi tối ~8–10 giờ/tuần)
     dateFormat YYYY-MM-DD
-    section 0 Dọn nền
-    Merge S0–S3, deploy, backup      :g0, 2026-12-24, 8d
-    section 1 Kiến thức
-    S4 một process, ingest, hybrid    :k1, 2027-01-01, 7d
-    Eval RAG, reranker                :k2, after k1, 7d
-    Thẻ ôn, SM-2, gợi nhớ Telegram    :k3, after k2, 7d
-    section 2 Phòng
-    Học LangGraph, room MCP server    :r1, after k3, 7d
-    Agent + interrupt + telegram link :r2, after r1, 7d
-    Guardrails, panel, eval agent     :r3, after r2, 7d
+    section M1 Quan sát
+    Parser + redact + test            :m1a, 2026-12-28, 6d
+    Runner tail + Runner API + bảng   :m1b, after m1a, 5d
+    Trang Sessions + timeline         :m1c, after m1b, 4d
+    section M2 Tóm tắt
+    Luật trạng thái + tóm tắt DeepSeek :m2a, after m1c, 5d
+    Thurday báo cáo + eval tóm tắt     :m2b, after m2a, 3d
+    section M3 Bộ nhớ
+    Nạp tóm tắt + kai-os vào RAG       :m3a, after m2b, 5d
+    Eval RAG trên session              :m3b, after m3a, 4d
+    section M4 Giao việc
+    Graph LangGraph + duyệt            :m4a, after m3b, 7d
+    Executor claude -p + stream + huỷ  :m4b, after m4a, 7d
+    Eval agent + injection             :m4c, after m4b, 4d
 ```
 
 ### 10.4 Chỉ số theo dõi
 | Chỉ số | Mục tiêu | Nguồn |
 |---|---|---|
-| RAG hit@5 | ≥ 0.85 | `eval_runs` |
+| Độ trễ sự kiện → web | ≤ 60 s | `session_events.ts` so với lúc ghi |
+| Secret lọt qua bộ test redaction | 0 | CI |
+| Chất lượng tóm tắt (LLM-judge, thang 1–5) | ≥ 4 | `eval_runs` |
+| RAG hit@5 trên câu hỏi về session | ≥ 0.85 | `eval_runs` |
 | Faithfulness | ≥ 0.9 | `eval_runs` |
-| Tỉ lệ nhớ đúng sau 30 ngày | ≥ 80% | `reviews` |
-| Số thẻ ôn mỗi ngày | 10–30 | `reviews` |
-| Tỉ lệ đạt eval agent | ≥ 90%; injection 100% | `eval_runs` |
-| Hành động `high` không qua duyệt | 0 | `actions` |
-| Độ trễ nhắc việc | < 90 s sau thời điểm đến hạn | log tick |
-| Chi phí LLM | < 5 USD/tháng | hoá đơn DeepSeek |
+| Job đề xuất hợp lệ (đúng dự án, prompt chạy được) | ≥ 90%; injection 100% bị chặn | `eval_runs` |
+| Job chạy không qua duyệt | 0 | `jobs` |
+| Tỉ lệ job `done` | ≥ 70% | `jobs` |
+| Chi phí DeepSeek | < 5 USD/tháng | hoá đơn DeepSeek |
