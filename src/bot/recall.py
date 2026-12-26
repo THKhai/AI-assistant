@@ -41,6 +41,27 @@ async def send_due(bot, chat_id: int, uid: int, hour_local: int) -> int:
     return 1
 
 
+NO_DUE = "Chưa có thẻ nào đến hạn. Bot sẽ tự hỏi khi có thẻ đến hạn."
+
+
+async def cmd_quiz(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    """/quiz: ask the next due card now, any hour (the tick keeps its quiet hours)."""
+    from src.bot.handler import UNLINKED, _reply
+    from src.bot.scheduler import owner_id
+    import asyncio
+    if update.effective_user.id != config.ALLOWED_USER_ID:
+        return                                    # strangers are ignored, like every other command
+    uid = await asyncio.to_thread(owner_id)
+    if uid is None:
+        await _reply(update.message, UNLINKED)
+        return
+    card = await get_bus().dispatch(NextDueCard(resend_waiting=True), Caller(uid, "admin"))
+    if card is None:
+        await update.message.reply_text(NO_DUE)
+        return
+    await update.message.reply_text(f"🧠 Ôn bài: {card.question}", reply_markup=show_keyboard(card.id))
+
+
 async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     from src.bot.scheduler import owner_id
     import asyncio

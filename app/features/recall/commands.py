@@ -65,7 +65,9 @@ class GetCard(Command):
 
 
 class NextDueCard(Command):
-    """Clock: pick the next due card to ask, unless one is still waiting for an answer."""
+    """Clock: pick the next due card to ask, unless one is still waiting for an answer.
+    /quiz sets resend_waiting: the user asked, so the waiting card is shown again instead of nothing."""
+    resend_waiting: bool = False
 
 
 def _now(ctx: Context) -> datetime:
@@ -188,7 +190,7 @@ def next_due_card(cmd: NextDueCard, ctx: Context) -> Optional[CardOut]:
     base = select(Card).where(Card.user_id == ctx.user.id, Card.status == "active", Card.deleted == 0)
     waiting = s.exec(base.where(Card.sent_at != None, Card.sent_at > now - timedelta(hours=AWAIT_HOURS))).first()  # noqa: E711
     if waiting:
-        return None
+        return CardOut.model_validate(waiting) if cmd.resend_waiting else None
     row = s.exec(base.where(Card.due_at <= now).order_by(Card.due_at, Card.id)).first()
     if row is None:
         return None

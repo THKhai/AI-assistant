@@ -161,3 +161,33 @@ def test_web_generate_approve_grade(env, alice, monkeypatch):
     assert client.post(f"/api/cards/{cid}/grade", json={"grade": "good"}).json()["interval_days"] == 1
     assert client.post(f"/api/cards/{cid}/grade", json={"grade": "good"}).status_code == 409   # not due again yet
     assert client.post("/api/cards/99999/approve", json={}).status_code == 404
+
+
+def test_quiz_command_asks_now_resends_waiting_and_ignores_strangers(env, alice, monkeypatch):
+    run, clock = env
+    from app import bootstrap
+    from src.bot import recall, scheduler
+    me = Caller(alice, "admin")
+    monkeypatch.setattr(bootstrap, "get_bus", lambda: SimpleNamespace(dispatch=lambda cmd, u: _dispatch(run, cmd, u)))
+    monkeypatch.setattr(recall, "get_bus", bootstrap.get_bus)
+    monkeypatch.setattr(scheduler, "owner_id", lambda: alice)
+    monkeypatch.setattr(config, "ALLOWED_USER_ID", 42)
+    replies = []
+
+    def quiz(user_id=42):
+        async def reply_text(text, reply_markup=None, parse_mode=None):
+            replies.append((text, reply_markup and reply_markup.inline_keyboard[0][0].callback_data))
+        update = SimpleNamespace(effective_user=SimpleNamespace(id=user_id), message=SimpleNamespace(reply_text=reply_text))
+        asyncio.run(recall.cmd_quiz(update, None))
+
+    quiz()
+    assert replies == [(recall.NO_DUE, None)]
+    card = run(c.GenerateCards(note_id=_note(run, alice)), me)[0]
+    run(c.ApproveCard(card_id=card.id), me)
+    clock["now"] = NOW + timedelta(hours=2)
+    quiz()
+    quiz()                                         # unanswered: /quiz shows the same card again, not "nothing due"
+    assert replies[1:] == [(f"🧠 Ôn bài: {card.question}", f"card:{card.id}:show")] * 2
+    assert run(c.NextDueCard(), me) is None        # the tick still waits for the answer: no spam
+    quiz(user_id=7)
+    assert len(replies) == 3                       # a stranger gets nothing
