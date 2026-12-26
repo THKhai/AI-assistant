@@ -48,3 +48,30 @@ def test_hard_is_half_of_good_and_still_grows():
 
 def test_ease_is_rounded_to_two_decimals():
     assert review(Schedule(ease=2.36, interval_days=6, repetitions=2), 3).ease == 2.22
+
+
+def test_half_rounds_up_like_the_web_labels():
+    # QC 2026-12-27: Python's banker's rounding stored 8 where the web label (Math.round) showed 9
+    assert review(Schedule(ease=2.8, interval_days=6, repetitions=2), 3).interval_days == 9
+    assert review(Schedule(ease=2.75, interval_days=6, repetitions=2), 4).interval_days == 17
+
+
+def test_python_and_web_schedules_agree():
+    """Run frontend/src/app/features/recall/sm2.ts's rule in node over a grid and compare with review()."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    ts = (Path(__file__).resolve().parents[1] / "frontend/src/app/features/recall/sm2.ts").read_text(encoding="utf-8")
+    body = ts[ts.index("export function nextInterval"):ts.index("export const days")]
+    js = body.replace("export function nextInterval(c: Pick<Card, 'ease' | 'interval_days' | 'repetitions'>, grade: number): number",
+                      "function nextInterval(c, grade)")
+    cases = [(e / 100, i, r, g) for e in range(130, 351, 7) for i in range(0, 40, 3) for r in range(0, 5) for g in (1, 3, 4, 5)]
+    script = js + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(([e,i,r,g]) => nextInterval({{ease:e,interval_days:i,repetitions:r}}, g))));"
+    web = json.loads(subprocess.run([node], input=script, capture_output=True, text=True, check=True).stdout)
+    py = [review(Schedule(e, i, r), g).interval_days for e, i, r, g in cases]
+    diff = [(c, w, p) for c, w, p in zip(cases, web, py) if w != p]
+    assert diff == [], diff[:5]
