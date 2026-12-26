@@ -25,7 +25,7 @@ export class Companion {
   readonly typing = signal(false);            // the user is typing: the character listens
   readonly last = computed(() => [...this.lines()].reverse().find(l => l.role !== 'user') ?? null);
   readonly planLabel = computed(() => (this.planKind() ? KIND_LABEL[this.planKind()!] : ''));
-  private chatId = crypto.randomUUID();
+  private chatId: string = crypto.randomUUID();     // replaced by the saved one once we know who is signed in
   private greeted = false;
   private happyTimer?: ReturnType<typeof setTimeout>;
 
@@ -35,6 +35,7 @@ export class Companion {
     this.greeted = true;
     const me = await this.session.load();
     if (!me) return;
+    await this.restoreChat(me.username);
     const hour = new Date().getHours();
     const hello = hour < 11 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     if (me.role === 'demo') {
@@ -62,6 +63,17 @@ export class Companion {
     } catch {
       this.say(`${hello}, ${me.username}. What shall we work on?`);
     }
+  }
+
+  /** One chat per user per browser: reload keeps the conversation, another account gets its own. */
+  private async restoreChat(username: string) {
+    const key = `thurday-chat:${username}`;
+    const saved = localStorage.getItem(key);
+    if (saved) this.chatId = saved; else localStorage.setItem(key, this.chatId);
+    try {
+      const turns = await this.api.get<{ role: 'user' | 'assistant'; content: string }[]>(`/api/chat/history?session_id=${encodeURIComponent(this.chatId)}`);
+      if (turns.length) this.lines.set(turns.map(t => ({ role: t.role, text: t.content })));
+    } catch { /* no history is fine: start fresh */ }
   }
 
   private say(text: string, extra: Partial<Line> = {}) {

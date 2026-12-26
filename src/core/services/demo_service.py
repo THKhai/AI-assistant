@@ -94,6 +94,8 @@ class DemoService:
                     "DELETE FROM users WHERE id = :u",
                 ):
                     c.execute(text(sql), p)
-        for _, username in rows:
+        from app.features.chat import memory
+        for uid, username in rows:
             self._users._invalidate(username)
+            memory.forget(f"u{uid}:")   # the chat's working memory lives in memory.db, outside this transaction
         return len(rows)

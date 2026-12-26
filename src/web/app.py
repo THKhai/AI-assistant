@@ -6,10 +6,10 @@ from html import escape
 from pathlib import Path
 
 from cachetools import TTLCache
-from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Form
+from fastapi import BackgroundTasks, Cookie, Depends, FastAPI, HTTPException, Request, Form, Query
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from src.core import config, services
@@ -48,8 +48,6 @@ register_error_handlers(app)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-_FREE_CHAT_SYSTEM = ("You are Thurday, the user's personal AI assistant (a small cat-eared robot on their screen). "
-                     "If asked your name, you are Thurday. Be concise and practical. Reply in the user's language.")
 
 
 def _api_error(exc: Exception) -> dict:
@@ -514,8 +512,22 @@ def admin_cache_stats(
 # ── Free chat ──
 
 class ChatReq(BaseModel):
-    message: str
-    session_id: str
+    message: str = Field(min_length=1, max_length=4000)
+    session_id: str = Field(pattern=r"^[A-Za-z0-9-]{1,64}$")   # namespaced below; this keeps ':' and paths out
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("message is empty")
+        return v
+
+
+def _as_chat(llm):
+    """llama-index LLM -> plain [(role, text)] -> text, the shape the memory graph calls."""
+    from llama_index.core.llms import ChatMessage, MessageRole
+    roles = {"system": MessageRole.SYSTEM, "user": MessageRole.USER, "assistant": MessageRole.ASSISTANT}
+    return lambda msgs: llm.chat([ChatMessage(role=roles[r], content=c) for r, c in msgs]).message.content
 
 
 @app.post("/api/chat")
@@ -524,25 +536,28 @@ def free_chat(
     caller: dict = Depends(_caller),
     convs: ConversationService = Depends(get_conversation_service),
 ):
-    from llama_index.core.llms import ChatMessage, MessageRole
-    max_tokens = _charge_llm(caller)
+    from app.features.chat import memory
+    max_tokens = _charge_llm(caller)   # one charge per request, even when the turn also writes a summary
     sid = f"u{caller['id']}:{req.session_id}"  # namespaced: nobody reads another user's chat by guessing an id
     try:
-        llm = get_llm(max_tokens)
-        history = convs.get_recent(sid, limit=10)
-        messages = [ChatMessage(role=MessageRole.SYSTEM, content=_FREE_CHAT_SYSTEM)]
-        for turn in history:
-            role = MessageRole.USER if turn["role"] == "user" else MessageRole.ASSISTANT
-            messages.append(ChatMessage(role=role, content=turn["content"]))
-        messages.append(ChatMessage(role=MessageRole.USER, content=req.message))
-        response = llm.chat(messages)
-        answer = response.message.content
-        turn_num = convs.next_turn(sid)
+        answer = memory.reply(sid, req.message, _as_chat(get_llm(max_tokens)), _as_chat(get_llm(400)))
+        turn_num = convs.next_turn(sid)    # the visible transcript; the graph holds what the model sees
         convs.save_turn(sid, "chat", "free", turn_num, "user", req.message)
         convs.save_turn(sid, "chat", "free", turn_num + 1, "assistant", answer)
         return {"message": answer}
     except Exception as exc:
         return _api_error(exc)
+
+
+@app.get("/api/chat/history")
+def chat_history(
+    session_id: str = Query(pattern=r"^[A-Za-z0-9-]{1,64}$"),
+    caller: dict = Depends(_caller),
+    convs: ConversationService = Depends(get_conversation_service),
+):
+    """The visible transcript of one chat, oldest first. No summary, no system prompt."""
+    turns = convs.get_recent(f"u{caller['id']}:{session_id}", limit=200)
+    return [{"role": t["role"], "content": t["content"]} for t in turns if t["role"] in ("user", "assistant")]
 
 
 # ── Status & RAG ──
