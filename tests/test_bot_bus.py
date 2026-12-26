@@ -116,6 +116,8 @@ def test_progress_hint_timeout_does_not_kill_the_command(bot_ctx, alice, monkeyp
 def test_tg_markdown_keeps_underscores_inside_words():
     assert handler.tg_markdown("Saved: QC_test_B and snake_case_name") == r"Saved: QC\_test\_B and snake\_case\_name"
     assert handler.tg_markdown("_Send /done when ready._") == "_Send /done when ready._"
+    assert handler.tg_markdown("fan blocked [1]\n\nSources: [1] [QC-TEST] Plants") == \
+        r"fan blocked \[1]" + "\n\nSources: " + r"\[1] \[QC-TEST] Plants"
     assert handler.tg_markdown("*bold* stays") == "*bold* stays"
 
 

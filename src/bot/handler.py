@@ -71,8 +71,9 @@ async def _reply(message, text: str) -> None:
 
 def tg_markdown(text: str) -> str:
     """Telegram's legacy Markdown italicises QC_test_B; escape underscores inside words (titles, snake_case),
-    keep _italic_ that has spaces around it."""
-    return re.sub(r"(?<=[^\W_])_(?=[^\W_])", r"\_", text)
+    keep _italic_ that has spaces around it. '[' opens a link in legacy Markdown, which ate the citation
+    brackets ("[1]" showed as "1"); the bot sends no links, so every '[' is escaped (QC 2026-12-26)."""
+    return re.sub(r"(?<=[^\W_])_(?=[^\W_])", r"\_", text).replace("[", r"\[")
 
 
 def _render(result) -> str:
