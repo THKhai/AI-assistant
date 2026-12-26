@@ -4,6 +4,8 @@ Flow: question + [Xem đáp án] → question + answer + [Quên][Khó][Được]
 """
 from __future__ import annotations
 
+from datetime import timezone
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
@@ -41,7 +43,14 @@ async def send_due(bot, chat_id: int, uid: int, hour_local: int) -> int:
     return 1
 
 
-NO_DUE = "Chưa có thẻ nào đến hạn. Bot sẽ tự hỏi khi có thẻ đến hạn."
+def no_due() -> str:
+    return (f"Chưa có thẻ nào đến hạn. Bot tự hỏi từ {config.RECALL_START_HOUR}h đến {config.RECALL_END_HOUR}h "
+            "khi có thẻ đến hạn; ngoài giờ đó gõ /quiz.")
+
+
+def local_time(utc_naive) -> str:
+    """Cards store naive UTC; show the bot machine's local time, the clock the tick uses."""
+    return utc_naive.replace(tzinfo=timezone.utc).astimezone().strftime("%H:%M ngày %d/%m")
 
 
 async def cmd_quiz(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
@@ -57,7 +66,7 @@ async def cmd_quiz(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         return
     card = await get_bus().dispatch(NextDueCard(resend_waiting=True), Caller(uid, "admin"))
     if card is None:
-        await update.message.reply_text(NO_DUE)
+        await update.message.reply_text(no_due())
         return
     await update.message.reply_text(f"🧠 Ôn bài: {card.question}", reply_markup=show_keyboard(card.id))
 
@@ -82,5 +91,11 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None
         card = await get_bus().dispatch(GradeCard(card_id=int(card_id), grade=action), me)
         label = dict(GRADE_LABELS)[action]
         await q.edit_message_text(f"🧠 {card.question}\n\n💡 {card.answer}\n\n{label} → ôn lại sau {f'{card.interval_days} ngày' if card.interval_days else '10 phút'}.")
-    except (NotFoundError, InvalidStateError) as exc:
+    except InvalidStateError as exc:
+        card = await get_bus().dispatch(GetCard(card_id=int(card_id)), me)
+        if card.status == "active" and card.due_at:   # an older message for a card graded since (QC 2026-12-26)
+            await q.edit_message_text(f"🧠 {card.question}\n\nThẻ này đã chấm rồi, hẹn ôn lại lúc {local_time(card.due_at)}.")
+        else:
+            await q.edit_message_text(f"Không làm được: {exc}")
+    except NotFoundError as exc:
         await q.edit_message_text(f"Không làm được: {exc}")

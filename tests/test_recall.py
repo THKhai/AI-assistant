@@ -135,6 +135,9 @@ def test_telegram_buttons_show_then_grade(env, alice, monkeypatch):
     assert card.answer in edits[-1][0] and edits[-1][1].inline_keyboard[0][1].callback_data == f"card:{card.id}:hard"
     press(f"card:{card.id}:easy")
     assert edits[-1][0].endswith("Dễ → ôn lại sau 4 ngày.")   # first easy = 4 days
+    press(f"card:{card.id}:good")                              # a second, older message for the same card
+    assert edits[-1][0].startswith(f"🧠 {card.question}") and "Thẻ này đã chấm rồi, hẹn ôn lại lúc" in edits[-1][0]
+    assert run(c.GetCard(card_id=card.id), me).interval_days == 4   # schedule untouched
 
 
 async def _dispatch(run, cmd, user):
@@ -181,7 +184,7 @@ def test_quiz_command_asks_now_resends_waiting_and_ignores_strangers(env, alice,
         asyncio.run(recall.cmd_quiz(update, None))
 
     quiz()
-    assert replies == [(recall.NO_DUE, None)]
+    assert replies == [(recall.no_due(), None)]
     card = run(c.GenerateCards(note_id=_note(run, alice)), me)[0]
     run(c.ApproveCard(card_id=card.id), me)
     clock["now"] = NOW + timedelta(hours=2)
