@@ -64,5 +64,8 @@ ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
 API_DOCS = os.getenv("API_DOCS", "0") == "1"
 
 # Optional: paths to TLS cert/key for local HTTPS (leave blank to use HTTP)
+# where the web server listens: this machine only by default; the Docker image sets HOST=0.0.0.0
+# so Traefik / the tunnel can reach it inside the container network
+HOST = os.getenv("HOST", "127.0.0.1")
 HTTPS_CERT_FILE = os.getenv("HTTPS_CERT_FILE", "")
 HTTPS_KEY_FILE = os.getenv("HTTPS_KEY_FILE", "")

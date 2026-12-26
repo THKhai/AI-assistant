@@ -27,6 +27,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=ui /src/web/static/app ./src/web/static/app
 
+# Inside the container the app must listen on all interfaces: Traefik and the healthcheck reach it
+# over the container network. Outside Docker the default is 127.0.0.1 (src/core/config.py HOST).
+ENV HOST=0.0.0.0
+
 # Ensure runtime data directories exist (volumes will overlay these at runtime)
 RUN mkdir -p data/sqlite data/chroma_db data/raw data/logs
 

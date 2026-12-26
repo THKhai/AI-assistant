@@ -29,15 +29,15 @@ def run_bot():
 
 def run_web():
     import uvicorn
-    from src.core.config import HTTPS_CERT_FILE, HTTPS_KEY_FILE
+    from src.core.config import HOST, HTTPS_CERT_FILE, HTTPS_KEY_FILE
     ssl_kwargs = {}
     if HTTPS_CERT_FILE and HTTPS_KEY_FILE:
         ssl_kwargs = {"ssl_certfile": HTTPS_CERT_FILE, "ssl_keyfile": HTTPS_KEY_FILE}
-        log.info("starting web UI at https://0.0.0.0:8000 (TLS enabled)")
+        log.info("starting web UI at https://%s:8000 (TLS enabled)", HOST)
     else:
-        log.info("starting web UI at http://0.0.0.0:8000")
+        log.info("starting web UI at http://%s:8000", HOST)
     from src.web.app import app
-    uvicorn.run(app, host="0.0.0.0", port=8000, **ssl_kwargs)
+    uvicorn.run(app, host=HOST, port=8000, **ssl_kwargs)
 
 
 def _dispatch_as_admin(cmd):
