@@ -1,21 +1,25 @@
-/* AI Assistant theme — "study desk at night".
-   A slate-ink desk, warm paper text, and one highlighter yellow that marks what matters:
-   the current page, a cited source, the card you are recalling.
-   Type: Newsreader (headings, reading voice) + Be Vietnam Pro (UI and body, made for Vietnamese).
+/* AI Assistant theme — "studio at night" (after the Rodin workspace look).
+   Near-black room lit by warm drifting glows, frosted-glass panels, one rose accent
+   that marks what matters: the current page, a cited source, the send button.
+   Type: Courier Prime (typewriter display) + Be Vietnam Pro (UI and body, made for Vietnamese).
    Shared by index.html and the server-rendered login / TOTP / sign-up pages (app.py). */
 
 :root {
-  --ink:      #0f1519;   /* page */
-  --desk:     #131b20;   /* sidebar */
-  --sheet:    #19232a;   /* raised surfaces */
-  --sheet-2:  #212d35;   /* hover / pressed */
-  --rule:     #2a363e;   /* hairlines */
-  --paper:    #ece6d8;   /* text, and the recall card itself */
-  --graphite: #a2acb0;   /* secondary text  (7.9:1 on ink) */
-  --pencil:   #808b90;   /* tertiary text   (5.0:1 on ink) */
-  --marker:   #5fd4e6;   /* the one accent: Thursday's visor cyan */
-  --marker-soft: rgb(95 212 230 / .16);
-  --marker-ink:  #06191d;
+  --ink:      #121317;   /* the room */
+  --desk:     #1a181d;   /* solid panel (auth card, sheets on small screens) */
+  --glass:    rgb(28 25 30 / .55);   /* frosted panel over the glows */
+  --sheet:    rgb(255 255 255 / .045); /* raised surfaces: glass, so the glow shows through */
+  --sheet-2:  rgb(255 255 255 / .085); /* hover / pressed */
+  --rule:     rgb(255 255 255 / .09);  /* hairlines */
+  --rule-hi:  rgb(255 255 255 / .16);  /* lit edge of glass */
+  --paper:    #f1ece7;   /* text, and the recall card itself */
+  --graphite: #b8afad;   /* secondary text  (8.6:1 on ink) */
+  --pencil:   #8f8789;   /* tertiary text   (5.3:1 on ink) */
+  --marker:   #f2a6b8;   /* the one accent: studio rose */
+  --marker-soft: rgb(242 166 184 / .15);
+  --marker-ink:  #2b0e18;
+  --rose:     linear-gradient(135deg, #f6c1a8 0%, #ec93ad 52%, #b98ad8 100%);
+  --cyan:     #5fd4e6;   /* Thurday's visor: the companion only */
   --sage:     #8cc7a1;   /* on track, success */
   --coral:    #ee8a72;   /* behind, errors */
   --red-line: #d9776a;   /* index-card header rule */
@@ -26,10 +30,11 @@
   --text: var(--paper); --muted: var(--graphite); --faint: var(--pencil);
   --accent: var(--marker); --ring: var(--rule);
 
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius: 12px;
+  --radius-lg: 20px;
   --font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --serif: 'Courier Prime', 'Courier New', ui-monospace, monospace;   /* display voice */
+  --blur: blur(22px) saturate(1.4);
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 
@@ -45,8 +50,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 /* ── Type ── */
 .headline {
-  font-family: var(--serif); font-weight: 500; letter-spacing: -0.012em; line-height: 1.12;
-  font-optical-sizing: auto; color: var(--paper); text-wrap: balance;
+  font-family: var(--serif); font-weight: 700; letter-spacing: -0.02em; line-height: 1.08;
+  color: var(--paper); text-wrap: balance;
 }
 /* highlighter stroke behind text: slightly off-axis, like a real marker */
 .hl {
@@ -72,10 +77,13 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .btn .material-symbols-rounded { font-size: 18px; }
-.btn-primary { background: var(--marker); color: var(--marker-ink); font-weight: 600; }
-.btn-primary:hover { background: #f8de7c; }
+.btn-primary {
+  background: var(--rose); color: var(--marker-ink); font-weight: 600; border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 8px 24px -10px rgb(236 147 173 / .7);
+}
+.btn-primary:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 10px 30px -8px rgb(236 147 173 / .85); }
 .btn-outline { background: transparent; color: var(--paper); border-color: var(--rule); }
-.btn-outline:hover { background: var(--sheet); border-color: #3a4852; }
+.btn-outline:hover { background: var(--sheet); border-color: var(--rule-hi); }
 .btn-ghost { background: transparent; color: var(--graphite); }
 .btn-ghost:hover { background: var(--sheet); color: var(--paper); }
 .btn-danger  { background: transparent; color: var(--coral); border-color: rgb(238 138 114 / .35); }
@@ -89,10 +97,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .text-field {
   display: block; width: 100%; outline: none;
   padding: 11px 12px; font: 400 14.5px/1.5 var(--font); color: var(--paper);
-  background: var(--ink); border: 1px solid var(--rule); border-radius: var(--radius);
+  background: rgb(0 0 0 / .25); border: 1px solid var(--rule); border-radius: var(--radius);
   transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
 }
-.text-field:hover { border-color: #3a4852; }
+.text-field:hover { border-color: var(--rule-hi); }
 .text-field:focus { border-color: var(--marker); box-shadow: 0 0 0 3px var(--marker-soft); }
 .text-field::placeholder { color: var(--pencil); }
 textarea.text-field { resize: vertical; min-height: 140px; }
@@ -111,15 +119,20 @@ select.text-field { padding: 6px 10px; width: auto; font-size: 13px; cursor: poi
 .alert.error   { color: var(--coral); border-color: rgb(238 138 114 / .3); background: rgb(238 138 114 / .07); }
 
 /* ── Auth pages (login / TOTP / sign-up) ── */
-.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--ink); }
+.auth-page {
+  min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px;
+  background: radial-gradient(45% 50% at 28% 30%, rgb(150 82 70 / .38), transparent 70%),
+              radial-gradient(40% 45% at 75% 70%, rgb(118 78 132 / .32), transparent 70%), var(--ink);
+}
 .auth-card {
   width: 100%; max-width: 380px; padding: 36px 32px 30px;
-  background: var(--desk); border: 1px solid var(--rule); border-radius: 18px;
+  background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--rule); border-radius: 22px; box-shadow: inset 0 1px 0 var(--rule-hi), 0 30px 80px -30px rgb(0 0 0 / .8);
 }
 .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
 .auth-brand .mark, .brand .mark {
   width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
-  background: var(--marker); color: var(--marker-ink);
+  background: var(--rose); color: var(--marker-ink);
 }
 .auth-brand .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--graphite); }
 .auth-card h1 { font-size: 32px; margin-bottom: 6px; }
